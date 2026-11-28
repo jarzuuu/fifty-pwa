@@ -95,3 +95,9 @@ details.wk summary img{width:24px;height:24px;flex:none}details.wk summary span{
 .wb{padding:0 0 12px 36px}.dx{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:4px 0}.dx span{color:var(--mut);text-align:right}
 .ring{width:84px;height:84px}.ring b{font-size:32px}.ring small{font-size:9px}
 .day{width:30px;height:30px;font-size:13px}.day.has img{width:18px;height:18px}.streak{gap:12px}
+
+/* etap 6 */
+.sports{flex-wrap:wrap}.sports button{flex:1 1 22%;min-width:70px;font-size:12px;padding:10px 2px}.sports img{width:30px;height:30px}
+.seg.full{width:100%}.seg.full button{flex:1;padding:0 6px;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{border:1px solid var(--line);background:#1D2025;color:var(--text);border-radius:99px;padding:9px 14px;font-size:14px}.chips button.on{background:var(--blue);color:#0B1620;border-color:var(--blue);font-weight:700}
+.tseg{display:grid;grid-template-columns:62px 1fr 1fr;gap:8px;align-items:end;margin-top:10px}.tseg .tl{font-weight:700;padding-bottom:14px}.tseg label{margin-top:0}.tseg .pace{grid-column:2 / 4;font-size:13px;color:var(--blue);text-align:right;min-height:0}
