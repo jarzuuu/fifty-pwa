@@ -4,6 +4,7 @@ import * as sync from "./sync.js";
 import * as rj from "./rejestruj.js";
 import * as start from "./start.js";
 import * as postepy from "./postepy.js";
+import * as importer from "./importer.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -58,6 +59,9 @@ function getVersion() {
 }
 
 // ---------------------------------------------------------------- pomocnicze UI
+async function autoImport() {                         // raz dziennie dociaga ostatnie dni z Intervals (jesli wlaczone)
+  setTimeout(async () => { try { const r = await importer.autoSync(); if (r && (r.new || r.merged)) { toast(`Intervals: ${r.new} nowych, ${r.merged} uzupełnionych`); if (typeof renderTab === "function") renderTab(); } } catch (e) {} }, 4000);
+}
 function toast(msg) {
   document.querySelectorAll(".toast").forEach((t) => t.remove());
   const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t);
@@ -108,7 +112,7 @@ async function afterLogin() {
   const prev = await db.getMeta("uid");
   if (prev && prev !== uid) await db.wipe();            // inny uzytkownik na tym telefonie: czyste dane
   await db.setMeta("uid", uid);
-  await showMain(); sync.start();
+  await showMain(); sync.start(); autoImport();
 }
 
 // ---------------------------------------------------------------- ekran glowny
@@ -153,11 +157,12 @@ async function renderJa(v) {
     <div><label for="by">Rok urodzenia</label><input id="by" inputmode="numeric" value="${val(p.birth_year)}"></div></div>
     <button class="btn">Zapisz</button></form>
   ${await start.motivationHtml()}
+  ${await importer.cardHtml()}
   <div class="card"><h2>Konto</h2><div class="kv"><span>E-mail</span><b>${esc(api.getSession()?.user?.email)}</b></div>
     <button class="btn sec" id="lo">Wyloguj</button></div>
   <div class="card" id="lk"><h2>Eksperyment</h2><div class="kv"><span>Przerwa na ekranie blokady i pasku powiadomień<br><small class="muted">odtwarza cichy dźwięk, żeby Android pokazał kontrolki; ▶▶ = zaznacz następną serię ✓</small></span><button class="btn sec sm" style="width:auto;margin:0;padding:0 16px" id="lkb">${(await db.getMeta("lockscreen")) ? "Wyłącz" : "Włącz"}</button></div></div>
   <div class="card" id="diag"></div>`;
-  start.bindMotivation(v, () => renderJa(v));
+  start.bindMotivation(v, () => renderJa(v)); importer.bindCard($("#imp"), toast);
   $("#lkb").onclick = async () => { const on = !(await db.getMeta("lockscreen")); await db.setMeta("lockscreen", on); rj.setLock(on); renderJa(v); };
   $("#pf").onsubmit = async (ev) => {
     ev.preventDefault();
@@ -198,5 +203,5 @@ window.addEventListener("fifty:loggedout", async () => { await db.wipe(); showAu
   registerSW();
   try { await db.open(); } catch (e) { $("#app").innerHTML = '<div class="auth"><div class="msg">Nie można otworzyć pamięci aplikacji. Wyłącz tryb prywatny przeglądarki.</div></div>'; return; }
   try { navigator.storage?.persist?.(); } catch (e) {}
-  if (api.getSession()) { await showMain(); sync.start(); } else showAuth();
+  if (api.getSession()) { await showMain(); sync.start(); autoImport(); } else showAuth();
 })();

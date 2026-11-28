@@ -71,6 +71,15 @@ async function token(force) {
   return session?.access_token || null;
 }
 
+// Funkcje Supabase (Edge Functions), np. proxy do Intervals. Wymaga zalogowania.
+export async function fn(name, body) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const tok = await token(attempt > 0); if (!tok) { const e = new Error("Nie jesteś zalogowany."); e.status = 401; throw e; }
+    try { return await call(`${U}/functions/v1/${name}`, { method: "POST", headers: { "Content-Type": "application/json", apikey: K, Authorization: "Bearer " + tok }, body: JSON.stringify(body) }); }
+    catch (e) { if (e.status === 401 && attempt === 0) continue; throw e; }
+  }
+}
+
 // REST (PostgREST). path np. "workouts?select=*&limit=10"
 export async function rest(method, path, body, extra) {
   for (let attempt = 0; attempt < 2; attempt++) {

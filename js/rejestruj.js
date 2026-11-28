@@ -1,8 +1,10 @@
 // Rejestruj: trening silowy offline (serie, ✓, przerwa, POPPRZEDNIO). Stan aktywnego treningu jest na biezaco zapisywany w telefonie.
 import * as db from "./idb.js";
 import * as sync from "./sync.js";
+import * as api from "./api.js";
 import { LIBRARY } from "./exercises.js";
 import * as cardio from "./cardio.js";
+import * as edit from "./edit.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -21,7 +23,10 @@ let goTab = () => {}, rootEl = null, saveT = null, actx = null, beeps = [];
 // ------------------------------------------------------------------ stan
 function persist() { clearTimeout(saveT); saveT = setTimeout(() => db.setMeta("active", A), 150); }
 async function loadState() { A = (await db.getMeta("active")) || null; rests = (await db.getMeta("rests")) || {}; }
+let bodyKg = 0;
+const isBW = (name) => /pompk|podci[aą]g|zwis|dipy(?!.*maszyn)/i.test(name || "");       // cwiczenia z masa ciala: domyslny ciezar = waga uzytkownika
 async function buildPrev() {
+  try { const pr = await db.get("profiles", api.userId()); bodyKg = Number(pr && pr.weight_kg) || 0; } catch (e) { bodyKg = 0; }
   const [ws, ss] = await Promise.all([sync.list("workouts"), sync.list("workout_sets")]);
   const wd = new Map(ws.filter((w) => w.sport === "gym").map((w) => [w.id, w]));
   const best = new Map();                                  // cwiczenie -> najnowszy trening z tym cwiczeniem
@@ -36,7 +41,7 @@ async function buildPrev() {
 function defaultSets(name) {
   const p = prev && prev.get(name);
   if (p && p.sets.length) return p.sets.map((s) => ({ w: s.w, r: s.r, done: false }));
-  return [0, 1, 2].map(() => ({ w: 0, r: 8, done: false }));
+  return [0, 1, 2].map(() => ({ w: isBW(name) ? bodyKg : 0, r: 8, done: false }));
 }
 const newEx = (name) => ({ name, rest: rests[name] || 90, sets: defaultSets(name) });
 
@@ -164,7 +169,7 @@ async function drawStart() {
     <div class="card"><h2>Cardio</h2>
       <div class="sports">${cardio.ORDER.map((k) => `<button data-a="cardio" data-sport="${k}"><img src="${ICON[k]}" alt="">${cardio.sportName(k)}</button>`).join("")}</div>
       <div class="muted" style="font-size:13px;margin-top:10px">Rekreacja, trening albo zawody. Wpis ciągły lub z interwałami (triathlon z T1 i T2). Data domyślnie dzisiejsza, można wpisać zaległy trening.</div></div>
-    <div class="card"><h2>Ostatnie treningi</h2>${ws.length ? ws.slice(0, 15).map((w) => `<div class="kv hist"><span><img class="hi" src="${ICON[w.sport] || "assets/sport_other.svg"}" alt=""><b>${plDate(w.workout_date)}</b><br><small class="muted">${esc(line(w))}${w.rpe ? " · RPE " + w.rpe : ""}</small></span><button class="ghost" data-a="delw" data-id="${w.id}" aria-label="Usuń">🗑</button></div>`).join("") : '<div class="muted">Jeszcze nic. Zacznij pierwszy trening.</div>'}</div>`;
+    <div class="card"><h2>Ostatnie treningi</h2>${ws.length ? ws.slice(0, 15).map((w) => `<div class="kv hist"><span><img class="hi" src="${ICON[w.sport] || "assets/sport_other.svg"}" alt=""><b>${plDate(w.workout_date)}</b><br><small class="muted">${esc(line(w))}${w.rpe ? " · RPE " + w.rpe : ""}</small></span><button class="ghost" data-a="edw" data-id="${w.id}" aria-label="Edytuj">✎</button><button class="ghost" data-a="delw" data-id="${w.id}" aria-label="Usuń">🗑</button></div>`).join("") : '<div class="muted">Jeszcze nic. Zacznij pierwszy trening.</div>'}</div>`;
 }
 
 function setRow(si, s, p) {
@@ -205,6 +210,7 @@ async function onClick(ev) {
   if (a === "repeat") return repeatLast();
   if (a === "cardio") return cardio.start(b.dataset.sport, rootEl, backToStart);
   if (a === "delw") return delWorkout(b.dataset.id);
+  if (a === "edw") { const w = (await sync.list("workouts")).find((x) => x.id === b.dataset.id); if (w) edit.openEdit(w, () => backToStart()); return; }
   if (a === "tplgo") return tplGo(b.dataset.id);
   if (a === "tplmenu") return tplMenu(b.dataset.id);
   if (!A) return;
@@ -314,6 +320,7 @@ function openFinish() {
   const sh = document.createElement("div"); sh.className = "sheet";
   sh.innerHTML = `<div class="sin"><div class="sbar"><b style="font-size:18px">Zakończ trening</b><button class="ghost" id="fx">Wróć</button></div><div style="padding:6px 16px 30px">
     ${nSets ? `<div class="card"><div class="kv"><span>Ćwiczeń</span><b>${done.length}</b></div><div class="kv"><span>Serii wykonanych</span><b>${nSets}</b></div><div class="kv"><span>Tonaż</span><b>${fmtN(Math.round(vol))} kg</b></div><div class="kv"><span>Czas</span><b>${mmss((Date.now() - A.startedAt) / 1000)}</b></div></div>
+    <label for="fd">Data treningu</label><input id="fd" type="date" value="${localDate(A.startedAt)}">
     <label>RPE (opcjonalnie)</label><div class="rpe">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button data-rpe="${n}">${n}</button>`).join("")}</div>
     <label for="fn">Notatka (opcjonalnie)</label><input id="fn" placeholder="Jak poszło?"><button class="btn" id="fs">Zapisz trening</button>`
     : `<div class="card soon">Żadna seria nie jest zaznaczona ✓. Zapisują się tylko wykonane serie.</div>`}
@@ -326,7 +333,8 @@ function openFinish() {
     if (ev.target.closest("#fs")) {
       ev.target.disabled = true;
       const id = A.id, ended = Date.now();
-      await sync.localSave("workouts", { id, workout_date: localDate(A.startedAt), started_at: new Date(A.startedAt).toISOString(), sport: "gym",
+      const day = $("#fd", sh).value || localDate(A.startedAt), startIso = day === localDate(A.startedAt) ? new Date(A.startedAt).toISOString() : edit.combine(day, "", new Date(A.startedAt).toISOString());
+      await sync.localSave("workouts", { id, workout_date: day, started_at: startIso, sport: "gym",
         duration_min: +(((ended - A.startedAt) / 60000)).toFixed(1), rpe, notes: $("#fn", sh).value.trim() || null, source: "app" });
       let order = 0;
       for (const e of A.ex) { const ds = e.sets.filter((s) => s.done); if (!ds.length) continue;

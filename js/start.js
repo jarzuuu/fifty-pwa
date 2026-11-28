@@ -4,6 +4,7 @@ import * as sync from "./sync.js";
 import * as api from "./api.js";
 import * as xp from "./xp.js";
 import * as cardio from "./cardio.js";
+import * as edit from "./edit.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2))).replace(".", ",");
@@ -71,13 +72,14 @@ async function drawList(view, ws, ss) {
     if (w.rpe) h += `<div class="dx"><b>RPE</b><span>${w.rpe}</span></div>`;
     if (w.calories) h += `<div class="dx"><b>Kalorie</b><span>${w.calories} kcal</span></div>`;
     if (w.notes) h += `<div class="dx"><b>Notatka</b><span>${esc(w.notes)}</span></div>`;
-    return h + `<button class="btn sec sm" data-del="${w.id}">Usuń trening</button>`;
+    return h + `<div class="row" style="gap:10px"><button class="btn sec sm" data-edit="${w.id}">Edytuj (data, charakter)</button><button class="btn sec sm" data-del="${w.id}">Usuń trening</button></div>`;
   };
   const el = view.querySelector("#rl");
   el.innerHTML = sorted.length ? sorted.slice(0, shown).map((w) => `<details class="wk"><summary><img src="${ICON[w.sport] || "assets/sport_other.svg"}" alt=""><span><b>${plDate(w.workout_date)}</b><small>${esc(head(w))}</small></span></summary><div class="wb">${body(w)}</div></details>`).join("")
     + (sorted.length > shown ? `<button class="btn sec sm" data-more>Pokaż więcej (${sorted.length - shown})</button>` : "") : '<div class="muted">Jeszcze nic. Zacznij w zakładce Rejestruj.</div>';
   el.onclick = async (e) => {
     if (e.target.closest("[data-more]")) { shown += 10; return drawList(view, ws, ss); }
+    const ed = e.target.closest("[data-edit]"); if (ed) { const w = ws.find((x) => x.id === ed.dataset.edit); if (w) edit.openEdit(w, () => render(view)); return; }
     const d = e.target.closest("[data-del]"); if (d && confirm("Usunąć ten trening?")) { await sync.deleteWorkout(d.dataset.del); render(view); }
   };
 }

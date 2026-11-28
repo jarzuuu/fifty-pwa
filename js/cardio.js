@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 export const SPORT = {
   run: { n: "Bieg", u: "km", p: "km", i: 1 }, treadmill: { n: "Bieżnia", u: "km", p: "km", i: 1 },
   bike: { n: "Rower", u: "km", p: "kmh", i: 1 }, bike_ind: { n: "Rower stacjonarny", u: "km", p: "kmh", i: 1 },
-  swim: { n: "Pływanie", u: "m", p: "100", i: 1 }, row: { n: "Wioślarz", u: "m", p: "500", i: 1 }, tri: { n: "Triathlon", u: "km", p: "km", i: 0 },
+  swim: { n: "Pływanie", u: "m", p: "100", i: 1 }, walk: { n: "Spacer / marsz", u: "km", p: "km", i: 0 }, row: { n: "Wioślarz", u: "m", p: "500", i: 1 }, tri: { n: "Triathlon", u: "km", p: "km", i: 0 },
 };
 export const ORDER = ["run", "treadmill", "bike", "bike_ind", "swim", "row", "tri"];
 export const CATS = { rekreacja: "Rekreacja", trening: "Trening", zawody: "Zawody" };
