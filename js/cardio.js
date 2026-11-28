@@ -73,6 +73,7 @@ function draw() {
     <label>Odcinek</label><div class="row" style="align-items:flex-end"><div><input class="f" data-k="reps.size" inputmode="${C.reps.unit === "t" ? "text" : "decimal"}" value="${esc(C.reps.size)}"></div>
       <div class="seg"><button data-a="unit" data-v="m" class="${C.reps.unit === "m" ? "on" : ""}">metry</button><button data-a="unit" data-v="t" class="${C.reps.unit === "t" ? "on" : ""}">czas</button></div></div>
     <div class="reps" id="reps"></div>
+    <div class="row" style="gap:10px"><button class="btn sec sm" data-a="repadd">＋ Odcinek</button><button class="btn sec sm" data-a="repdel">− Odcinek</button></div>
     <h2 style="margin-top:18px">Schłodzenie</h2><div class="row">${f("cool.t", "Czas", "mm:ss", "text")}${f("cool.d", "Dystans (" + du + ")", "0")}</div>`
   : `<div class="row" style="margin-top:6px">${f("dur", "Czas (min lub mm:ss)", "25 lub 25:30", "text")}${f("dist", "Dystans (" + du + ")", "0")}</div>`}
   </div>
@@ -114,6 +115,7 @@ async function onClick(ev) {
   if (a === "cx") { if (confirm("Odrzucić ten wpis?")) await drop(); return; }
   if (a === "mode") { C.mode = b.dataset.v; persist(); return draw(); }
   if (a === "unit") { if (C.reps.unit !== b.dataset.v) { C.reps.unit = b.dataset.v; C.reps.size = b.dataset.v === "t" ? "3:00" : (C.sport === "swim" ? "100" : "400"); C.rows.forEach((r) => (r.res = "")); persist(); draw(); } return; }
+  if (a === "repadd" || a === "repdel") { C.reps.n = Math.max(1, Math.min(40, (Math.round(num(C.reps.n)) || 1) + (a === "repadd" ? 1 : -1))); const n = root.querySelector('[data-k="reps.n"]'); if (n) n.value = C.reps.n; persist(); drawReps(); totals(); return; }
   if (a === "rpe") { const v = +b.dataset.v; C.rpe = C.rpe === v ? null : v; persist(); root.querySelectorAll("[data-a=rpe]").forEach((x) => x.classList.toggle("on", +x.dataset.v === C.rpe)); return; }
   if (a === "save") return save(b);
 }

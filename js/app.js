@@ -2,6 +2,7 @@ import * as api from "./api.js";
 import * as db from "./idb.js";
 import * as sync from "./sync.js";
 import * as rj from "./rejestruj.js";
+import * as start from "./start.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -123,6 +124,7 @@ async function renderTab() {
   const v = $("#view"); if (!v) return;
   if (tab === "ja") return renderJa(v);
   if (tab === "rejestruj") return rj.render(v);
+  if (tab === "start") return start.render(v);
   const soon = { start: ["Start", "Tu pojawi się seria tygodni, ostatnie treningi i „Na dziś”. (etap 5)"],
     plany: ["Plany", "Plan tygodnia, strategia i Trener AI. (etap 8)"],
     rejestruj: ["Rejestruj", "Siłownia, bieg, rower, pływanie: także bez internetu. (etapy 3–4)"],
@@ -144,9 +146,11 @@ async function renderJa(v) {
     <div class="row"><div><label for="hm">HR max</label><input id="hm" inputmode="numeric" value="${val(p.hr_max)}"></div>
     <div><label for="by">Rok urodzenia</label><input id="by" inputmode="numeric" value="${val(p.birth_year)}"></div></div>
     <button class="btn">Zapisz</button></form>
+  ${await start.motivationHtml()}
   <div class="card"><h2>Konto</h2><div class="kv"><span>E-mail</span><b>${esc(api.getSession()?.user?.email)}</b></div>
     <button class="btn sec" id="lo">Wyloguj</button></div>
   <div class="card" id="diag"></div>`;
+  start.bindMotivation(v, () => renderJa(v));
   $("#pf").onsubmit = async (ev) => {
     ev.preventDefault();
     await sync.localSave("profiles", { ...p, user_id: uid, display_name: $("#dn").value.trim() || null, height_cm: num($("#hc").value),

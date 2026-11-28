@@ -198,9 +198,7 @@ async function repeatLast() {
 }
 async function delWorkout(id) {
   if (!confirm("Usunąć ten trening?")) return;
-  for (const s of await sync.list("workout_sets")) if (s.workout_id === id) await sync.localDelete("workout_sets", s.id);
-  for (const x of await sync.list("workout_intervals")) if (x.workout_id === id) await sync.localDelete("workout_intervals", x.id);
-  await sync.localDelete("workouts", id); prev = null; await buildPrev(); drawStart();
+  await sync.deleteWorkout(id); prev = null; await buildPrev(); drawStart();
 }
 
 // ------------------------------------------------------------------ wybor cwiczenia

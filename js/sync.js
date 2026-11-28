@@ -28,6 +28,11 @@ export async function localDelete(table, id) {
   const row = await db.get(table, id); if (!row) return;
   return localSave(table, { ...row, deleted_at: new Date().toISOString() });
 }
+// Usuwa trening razem z seriami i odcinkami (miekko, zmiana dojdzie na inne urzadzenia).
+export async function deleteWorkout(id) {
+  for (const t of ["workout_sets", "workout_intervals"]) for (const r of await list(t)) if (r.workout_id === id) await localDelete(t, r.id);
+  await localDelete("workouts", id);
+}
 export async function list(table) { return (await db.all(table)).filter((r) => !r.deleted_at); }
 
 const SKIP = new Set(["created_at", "updated_at"]);

@@ -1,0 +1,103 @@
+// Start: seria tygodni, XP i ranga, ostatnie treningi z rozwijanymi szczegolami. Wszystko liczone lokalnie.
+import * as db from "./idb.js";
+import * as sync from "./sync.js";
+import * as api from "./api.js";
+import * as xp from "./xp.js";
+import * as cardio from "./cardio.js";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2))).replace(".", ",");
+const plDate = (iso) => { const [y, m, d] = String(iso).split("-"); return `${d}.${m}.${y}`; };
+const DAYS = ["p", "w", "ś", "c", "p", "s", "n"];
+const ICON = { run: "assets/sport_run.svg", bike: "assets/sport_bike.svg", swim: "assets/sport_swim.svg", gym: "assets/sport_gym.svg" };
+let shown = 10;
+
+async function profile() { return (await db.get("profiles", api.userId())) || { user_id: api.userId() }; }
+// zapis ustawien XP w profilu (settings.xp): mutator dostaje kopie obiektu xp
+export async function saveXp(mutator) {
+  const p = await profile(); const settings = { ...(p.settings || {}) }; const x = { ...(settings.xp || {}) };
+  mutator(x); settings.xp = x; return sync.localSave("profiles", { ...p, user_id: api.userId(), settings });
+}
+
+export async function render(view) {
+  const [ws, ss, p] = await Promise.all([sync.list("workouts"), sync.list("workout_sets"), profile()]);
+  if (!(p.settings && p.settings.xp && p.settings.xp.start_date)) { await saveXp((x) => { x.start_date = xp.iso(xp.todayDn()); }); return render(view); }
+  const res = xp.compute({ workouts: ws, sets: ss, settings: p.settings });
+  const today = xp.todayDn(), mon = xp.monday(today);
+  const byDay = new Map(); for (const w of ws) { const d = xp.dn(w.workout_date); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(w); }
+  const days = DAYS.map((l, i) => { const d = mon + i, list = byDay.get(d) || [], dd = Number(xp.iso(d).slice(8));
+    const cls = "day" + (list.length ? " has" : "") + (d === today ? " today" : "") + (d > today ? " fut" : "");
+    return `<div class="dcol"><span>${l}</span><div class="${cls}">${list.length ? `<img src="${ICON[list[0].sport] || "assets/sport_other.svg"}" alt="">` : dd}</div></div>`; }).join("");
+  const name = p.display_name ? `<h1>Cześć, ${esc(p.display_name)}</h1>` : "<h1>Start</h1>";
+  view.innerHTML = `${name}
+  <div class="card streak"><div class="ring"><b>${res.streak}</b><small>TYGODNI</small></div><div class="days">${days}</div></div>
+  <div class="card"><div class="kv"><span>Ranga</span><b>${esc(res.rank)} · ${res.xp} XP</b></div>
+    <div class="xpbar"><i style="width:${Math.round(res.frac * 100)}%"></i></div>
+    <div class="muted" style="font-size:13px;margin-top:6px">${res.next ? `Do rangi ${esc(res.next[0])}: ${res.toNext} XP` : "Najwyższa ranga"}</div>
+    <div class="kv" style="margin-top:8px"><span>Cel tygodnia</span><b>${res.weekDone}/${res.target} treningów</b></div>
+    <div class="kv"><span>XP w tym tygodniu</span><b>${res.xpWeek >= 0 ? "+" : ""}${res.xpWeek}</b></div></div>
+  <div class="card"><h2>Ostatnie treningi</h2><div id="rl"></div></div>
+  <div class="card soon" style="padding:14px">Gotowość, „Na dziś” i wykresy dojdą w kolejnych etapach.</div>`;
+  await drawList(view, ws, ss);
+}
+
+async function drawList(view, ws, ss) {
+  const ints = await sync.list("workout_intervals");
+  const sorted = ws.slice().sort((a, b) => ((b.started_at || b.workout_date + "T00") > (a.started_at || a.workout_date + "T00") ? 1 : -1)).sort((a, b) => (b.workout_date > a.workout_date ? 1 : b.workout_date < a.workout_date ? -1 : 0));
+  const setsBy = new Map(); for (const s of ss) { if (!setsBy.has(s.workout_id)) setsBy.set(s.workout_id, []); setsBy.get(s.workout_id).push(s); }
+  const intBy = new Map(); for (const i of ints) { if (!intBy.has(i.workout_id)) intBy.set(i.workout_id, []); intBy.get(i.workout_id).push(i); }
+  const head = (w) => {
+    if (w.sport === "gym") { const l = setsBy.get(w.id) || []; return `Siłownia · ${new Set(l.map((x) => x.exercise)).size} ćw. · ${l.length} serii${w.duration_min ? " · " + Math.round(w.duration_min) + " min" : ""}`; }
+    const parts = [cardio.sportName(w.sport) + (w.sub_type === "interwaly" ? " (interwały)" : "")];
+    if (w.distance_km) parts.push(fmtN(Number(w.distance_km)) + " km");
+    if (w.duration_min) parts.push(cardio.fmtDur(w.duration_min * 60));
+    return parts.join(" · ");
+  };
+  const body = (w) => {
+    let h = "";
+    if (w.sport === "gym") {
+      const by = new Map(); for (const s of (setsBy.get(w.id) || []).slice().sort((a, b) => a.ex_order - b.ex_order || a.set_no - b.set_no)) { if (!by.has(s.exercise)) by.set(s.exercise, []); by.get(s.exercise).push(s); }
+      for (const [ex, l] of by) h += `<div class="dx"><b>${esc(ex)}</b><span>${l.map((s) => `${fmtN(Number(s.weight_kg) || 0)}×${s.reps}`).join(" · ")}</span></div>`;
+    } else {
+      const p = cardio.paceText(w.sport, w.distance_km * 1000, w.duration_min * 60); if (p) h += `<div class="dx"><b>Tempo średnie</b><span>${esc(p)}</span></div>`;
+      for (const i of (intBy.get(w.id) || []).slice().sort((a, b) => a.seq - b.seq)) {
+        const lab = { warmup: "Rozgrzewka", work: "Odcinek", cooldown: "Schłodzenie" }[i.kind] || i.kind;
+        const dist = i.distance_m ? fmtN(Number(i.distance_m)) + " m" : "", t = i.duration_s ? cardio.fmtDur(i.duration_s) : "", pc = i.pace_s_km ? cardio.fmtDur(i.pace_s_km) + "/km" : "";
+        h += `<div class="dx"><b>${lab}</b><span>${[dist, t, pc, i.rest_s ? "przerwa " + i.rest_s + " s" : ""].filter(Boolean).join(" · ")}</span></div>`;
+      }
+    }
+    if (w.avg_hr) h += `<div class="dx"><b>Tętno śr.</b><span>${w.avg_hr} bpm</span></div>`;
+    if (w.rpe) h += `<div class="dx"><b>RPE</b><span>${w.rpe}</span></div>`;
+    if (w.calories) h += `<div class="dx"><b>Kalorie</b><span>${w.calories} kcal</span></div>`;
+    if (w.notes) h += `<div class="dx"><b>Notatka</b><span>${esc(w.notes)}</span></div>`;
+    return h + `<button class="btn sec sm" data-del="${w.id}">Usuń trening</button>`;
+  };
+  const el = view.querySelector("#rl");
+  el.innerHTML = sorted.length ? sorted.slice(0, shown).map((w) => `<details class="wk"><summary><img src="${ICON[w.sport] || "assets/sport_other.svg"}" alt=""><span><b>${plDate(w.workout_date)}</b><small>${esc(head(w))}</small></span></summary><div class="wb">${body(w)}</div></details>`).join("")
+    + (sorted.length > shown ? `<button class="btn sec sm" data-more>Pokaż więcej (${sorted.length - shown})</button>` : "") : '<div class="muted">Jeszcze nic. Zacznij w zakładce Rejestruj.</div>';
+  el.onclick = async (e) => {
+    if (e.target.closest("[data-more]")) { shown += 10; return drawList(view, ws, ss); }
+    const d = e.target.closest("[data-del]"); if (d && confirm("Usunąć ten trening?")) { await sync.deleteWorkout(d.dataset.del); render(view); }
+  };
+}
+
+// ---- karta "Motywacja" w zakladce Ja
+export async function motivationHtml() {
+  const p = await profile(), res = xp.compute({ workouts: await sync.list("workouts"), sets: await sync.list("workout_sets"), settings: p.settings || {} });
+  const mon = xp.iso(xp.monday(xp.todayDn())), ex = ((p.settings && p.settings.xp && p.settings.xp.excused) || []).includes(mon);
+  return `<div class="card" id="mot"><h2>Motywacja</h2>
+    <div class="kv"><span>Cel tygodniowy (treningi)</span><span class="num rs"><button data-t="-1">−</button><input value="${res.target}" readonly><button data-t="1">＋</button></span></div>
+    <div class="kv"><span>Ten tydzień jako wolny<br><small class="muted">choroba, podróż: bez kary, seria zamrożona</small></span><button class="btn sec sm" style="width:auto;margin:0;padding:0 16px" data-ex>${ex ? "Cofnij" : "Oznacz"}</button></div>
+    <div class="kv"><span>XP liczone od</span><b>${plDate(res.start)}</b></div></div>`;
+}
+export function bindMotivation(root, redraw) {
+  const el = root.querySelector("#mot"); if (!el) return;
+  el.onclick = async (e) => {
+    const t = e.target.closest("[data-t]"), x = e.target.closest("[data-ex]"); if (!t && !x) return;
+    const mon = xp.iso(xp.monday(xp.todayDn()));
+    if (t) await saveXp((s) => { const cur = xp.targetFor({ xp: s }, xp.monday(xp.todayDn())); const v = Math.max(1, Math.min(14, cur + Number(t.dataset.t)));
+      s.targets = (s.targets || []).filter((a) => a.from !== mon); s.targets.push({ from: mon, value: v }); });
+    else await saveXp((s) => { const l = new Set(s.excused || []); l.has(mon) ? l.delete(mon) : l.add(mon); s.excused = [...l]; });
+    redraw();
+  };
+}
