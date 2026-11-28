@@ -1,6 +1,6 @@
 // Service worker: aplikacja dziala bez internetu (pliki z pamieci podrecznej).
 // WAZNE: przy kazdej zmianie ktoregokolwiek pliku zmien VERSION - wtedy telefony pobiora nowa wersje.
-const VERSION = "0.2.0";
+const VERSION = "0.2.1";
 const CACHE = "fifty-" + VERSION;
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./css/app.css",
   "./js/config.js", "./js/idb.js", "./js/api.js", "./js/sync.js", "./js/app.js",
