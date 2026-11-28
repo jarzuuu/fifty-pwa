@@ -152,7 +152,11 @@ async function drawStart() {
     const p = cardio.paceText(w.sport, w.distance_km * 1000, w.duration_min * 60); if (p && w.sub_type !== "interwaly") parts.push(p);
     return parts.join(" · ");
   };
+  const tpls = (await sync.list("favorite_templates")).sort((a, b) => (a.name || "").localeCompare(b.name || "", "pl"));
+  const tplLine = (t) => { const d = t.data || {}; if (d.type === "gym") return `${(d.ex || []).length} ćw. · ${(d.ex || []).reduce((n, e) => n + e.sets.length, 0)} serii`;
+    return cardio.sportName(d.sport) + (d.mode === "int" ? ` · ${d.reps ? d.reps.n + "×" + d.reps.size + (d.reps.unit === "t" ? "" : " m") : "interwały"}` : d.dist ? " · " + d.dist + " " + (cardio.SPORT[d.sport] || { u: "km" }).u : ""); };
   rootEl.innerHTML = `<h1>Rejestruj</h1>
+    ${tpls.length ? `<div class="card"><h2>Gotowe treningi</h2>${tpls.map((t) => `<div class="kv hist"><button class="tplgo" data-a="tplgo" data-id="${t.id}"><img class="hi" src="${ICON[(t.data || {}).type === "gym" ? "gym" : (t.data || {}).sport] || "assets/sport_other.svg"}" alt=""><b>${esc(t.name)}</b><br><small class="muted">${esc(tplLine(t))}</small></button><button class="ghost" data-a="tplmenu" data-id="${t.id}">⋯</button></div>`).join("")}</div>` : ""}
     <div class="card"><h2>Siłownia</h2>
       <button class="btn" data-a="new" style="margin-top:0">Zacznij pusty trening</button>
       ${last ? `<button class="btn sec" data-a="repeat">Powtórz ostatni (${plDate(last.workout_date)})</button>` : ""}
@@ -181,6 +185,7 @@ function drawActive() {
         ${e.sets.map((s, si) => setRow(si, s, p)).join("")}
         <div class="row" style="gap:10px"><button class="btn sec sm" data-a="addset">＋ Seria</button><button class="btn sec sm" data-a="delset">− Seria</button></div></section>`; }).join("")}
     <button class="btn sec" data-a="addex">＋ Dodaj ćwiczenie</button>
+    <button class="btn sec" data-a="tplsave">⭐ Zapisz jako gotowy trening</button>
     <button class="btn" data-a="finish">Zakończ trening</button>
     <button class="btn sec" data-a="discard" style="margin-bottom:10px">Odrzuć trening</button>`;
   tick();
@@ -200,7 +205,10 @@ async function onClick(ev) {
   if (a === "repeat") return repeatLast();
   if (a === "cardio") return cardio.start(b.dataset.sport, rootEl, backToStart);
   if (a === "delw") return delWorkout(b.dataset.id);
+  if (a === "tplgo") return tplGo(b.dataset.id);
+  if (a === "tplmenu") return tplMenu(b.dataset.id);
   if (!A) return;
+  if (a === "tplsave") return tplSaveGym();
   if (a === "addex") return openPicker((n) => { A.ex.push(newEx(n)); persist(); drawActive(); scrollTo(0, document.body.scrollHeight); });
   if (a === "finish") return openFinish();
   if (a === "discard") { if (confirm("Odrzucić cały trening? Nic nie zostanie zapisane.")) { A = null; cancelBeeps(); lockStop(); await db.setMeta("active", null); tick(); drawStart(); } return; }
@@ -222,6 +230,30 @@ async function onClick(ev) {
     case "restm": case "restp": { e.rest = Math.max(0, e.rest + (a === "restp" ? 15 : -15)); rests[e.name] = e.rest; db.setMeta("rests", rests); $(".rest", exEl).value = e.rest; persist(); return; }
   }
 }
+// ------------------------------------------------------------------ gotowe treningi (favorite_templates)
+async function tplSaveGym() {
+  const ex = A.ex.filter((e) => e.sets.length).map((e) => ({ name: e.name, rest: e.rest, sets: e.sets.map((s) => ({ w: s.w || 0, r: s.r || 0 })) }));
+  if (!ex.length) { toast("Dodaj najpierw ćwiczenia"); return; }
+  const name = (prompt("Nazwa gotowego treningu (np. Push, Nogi, Całe ciało A):") || "").trim(); if (!name) return;
+  await sync.localSave("favorite_templates", { name, data: { type: "gym", ex } }); toast("Zapisano gotowy trening: " + name);
+}
+async function tplGo(id) {
+  const t = (await sync.list("favorite_templates")).find((x) => x.id === id); if (!t || !t.data) return; const d = t.data;
+  if (d.type === "gym") {
+    if (!prev) await buildPrev();
+    const ex = (d.ex || []).map((e) => { const p = prev.get(e.name); const sets = p && p.sets.length ? e.sets.map((s, i) => { const q = p.sets[Math.min(i, p.sets.length - 1)]; return { w: q.w, r: q.r || s.r, done: false }; }) : e.sets.map((s) => ({ w: s.w, r: s.r, done: false }));
+      return { name: e.name, rest: rests[e.name] || e.rest || 90, sets }; });
+    A = { id: crypto.randomUUID(), startedAt: Date.now(), ex }; persist(); lockEnsure(); return drawActive();
+  }
+  return cardio.startFrom(d, rootEl, backToStart);
+}
+async function tplMenu(id) {
+  const t = (await sync.list("favorite_templates")).find((x) => x.id === id); if (!t) return;
+  const v = (prompt(`„${t.name}”\nWpisz nową nazwę albo zostaw puste i wpisz USUŃ, aby usunąć:`, t.name) || "").trim(); if (!v || v === t.name) return;
+  if (v.toUpperCase() === "USUŃ" || v.toUpperCase() === "USUN") { await sync.localDelete("favorite_templates", id); toast("Usunięto"); } else { await sync.localSave("favorite_templates", { ...t, name: v }); }
+  const el = document.getElementById("view"); if (el) await render(el);
+}
+function toast(m) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2400); }
 function s_fill(setEl, e, pv) {
   const s = e.sets[+setEl.dataset.s]; s.w = pv.w; s.r = pv.r;
   $(".w", setEl).value = pv.w ? fmtN(pv.w) : ""; $(".r", setEl).value = pv.r || ""; persist();

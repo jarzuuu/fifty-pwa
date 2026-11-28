@@ -63,6 +63,19 @@ function calc() {
 
 // ---------- start / zamkniecie
 export function start(sport, rootEl, exit) { C = fresh(sport); persist(); root = rootEl; onExit = exit; draw(); }
+export function startFrom(d, rootEl, exit) {
+  C = fresh(d.sport); C.mode = d.mode || "cont"; C.cat = d.cat || "trening";
+  if (d.reps) C.reps = { ...C.reps, ...d.reps }; if (d.warm) C.warm = { ...d.warm }; if (d.cool) C.cool = { ...d.cool }; if (d.dist) C.dist = d.dist; if (d.dur) C.dur = d.dur;
+  if (d.tri) C.tri = { ...C.tri, fmt: d.tri.fmt || "", swD: d.tri.swD || "", bkD: d.tri.bkD || "", rnD: d.tri.rnD || "" }; if (d.race) C.race = { name: "", dist: d.race.dist || "" };
+  if (C.mode === "int") syncRows(); persist(); root = rootEl; onExit = exit; draw();
+}
+async function saveTpl() {
+  const name = (prompt("Nazwa gotowego treningu (np. 8×400 m, Dycha spokojna, Basen 1000):") || "").trim(); if (!name) return;
+  const d = { type: "cardio", sport: C.sport, mode: C.mode, cat: C.cat, dist: C.dist || "", dur: C.dur || "", reps: { ...C.reps }, warm: { ...C.warm }, cool: { ...C.cool } };
+  if (C.sport === "tri") d.tri = { fmt: C.tri.fmt, swD: C.tri.swD, bkD: C.tri.bkD, rnD: C.tri.rnD };
+  if (C.cat === "zawody") d.race = { dist: C.race.dist };
+  await sync.localSave("favorite_templates", { name, data: d }); const m = $("#cm"); if (m) m.textContent = "Zapisano gotowy trening: " + name;
+}
 export function resume(rootEl, exit) { root = rootEl; onExit = exit; draw(); }
 async function drop() { C = null; clearTimeout(saveT); await db.setMeta("cardio", null); onExit(); }
 
@@ -98,6 +111,7 @@ function draw() {
   <div class="card"><div class="row">${f("hr", "Tętno śr.", "bpm", "numeric")}${f("kcal", "Kalorie", "kcal", "numeric")}</div>
     <label>RPE (opcjonalnie)</label><div class="rpe">${rpe}</div>
     <label>Notatka</label><input class="f" data-k="notes" value="${esc(C.notes)}" placeholder="Jak poszło?"></div>
+  <button class="btn sec" data-a="tplsave">⭐ Zapisz jako gotowy trening</button>
   <button class="btn" data-a="save">Zapisz trening</button><div class="msg" id="cm"></div>`;
   root.onclick = onClick; root.oninput = onInput; root.onchange = onInput;
   if (int) drawReps(); totals();
@@ -140,6 +154,7 @@ async function onClick(ev) {
   if (a === "unit") { if (C.reps.unit !== b.dataset.v) { C.reps.unit = b.dataset.v; C.reps.size = b.dataset.v === "t" ? "3:00" : (C.sport === "swim" ? "100" : C.sport === "row" ? "500" : "400"); C.rows.forEach((r) => (r.res = "")); persist(); draw(); } return; }
   if (a === "repadd" || a === "repdel") { C.reps.n = Math.max(1, Math.min(40, (Math.round(num(C.reps.n)) || 1) + (a === "repadd" ? 1 : -1))); const n = root.querySelector('[data-k="reps.n"]'); if (n) n.value = C.reps.n; persist(); drawReps(); totals(); return; }
   if (a === "rpe") { const v = +b.dataset.v; C.rpe = C.rpe === v ? null : v; persist(); root.querySelectorAll("[data-a=rpe]").forEach((x) => x.classList.toggle("on", +x.dataset.v === C.rpe)); return; }
+  if (a === "tplsave") return saveTpl();
   if (a === "save") return save(b);
 }
 async function save(btn) {
