@@ -15,7 +15,7 @@ const I = {
 };
 const TABS = [["start", "Start"], ["plany", "Plany"], ["rejestruj", "Rejestruj"], ["postepy", "Postępy"], ["ja", "Ja"]];
 let tab = TABS.some((t) => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : "start";
-let swVersion = "?";
+let swVersion = "?", swMissing = [];
 
 // ---------------------------------------------------------------- service worker + aktualizacje
 function showBanner(worker) {
@@ -41,14 +41,16 @@ async function registerSW() {
     const check = () => swReg.update().catch(() => {});
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
     setInterval(check, 30 * 60 * 1000);
-    getVersion().then((v) => { swVersion = v; diag(); });
+    getVersion().then((v) => { swVersion = v.v || v; swMissing = v.missing || []; diag(); });
   } catch (e) { /* bez SW aplikacja dziala tylko online */ }
 }
 function getVersion() {
-  return new Promise((res) => {
-    const c = navigator.serviceWorker.controller; if (!c) return res("brak");
-    const ch = new MessageChannel(); ch.port1.onmessage = (e) => res(e.data); c.postMessage({ type: "GET_VERSION" }, [ch.port2]);
-    setTimeout(() => res("?"), 1500);
+  return new Promise(async (res) => {
+    try {
+      const reg = await navigator.serviceWorker.ready, w = reg.active; if (!w) return res({ v: "brak", missing: [] });
+      const ch = new MessageChannel(); ch.port1.onmessage = (e) => res(e.data); w.postMessage({ type: "GET_VERSION" }, [ch.port2]);
+      setTimeout(() => res({ v: "?", missing: [] }), 2000);
+    } catch (e) { res({ v: "?", missing: [] }); }
   });
 }
 
@@ -149,8 +151,10 @@ async function renderJa(v) {
   ${await start.motivationHtml()}
   <div class="card"><h2>Konto</h2><div class="kv"><span>E-mail</span><b>${esc(api.getSession()?.user?.email)}</b></div>
     <button class="btn sec" id="lo">Wyloguj</button></div>
+  <div class="card" id="lk"><h2>Eksperyment</h2><div class="kv"><span>Przerwa na ekranie blokady i pasku powiadomień<br><small class="muted">odtwarza cichy dźwięk, żeby Android pokazał kontrolki; ▶▶ = zaznacz następną serię ✓</small></span><button class="btn sec sm" style="width:auto;margin:0;padding:0 16px" id="lkb">${(await db.getMeta("lockscreen")) ? "Wyłącz" : "Włącz"}</button></div></div>
   <div class="card" id="diag"></div>`;
   start.bindMotivation(v, () => renderJa(v));
+  $("#lkb").onclick = async () => { const on = !(await db.getMeta("lockscreen")); await db.setMeta("lockscreen", on); rj.setLock(on); renderJa(v); };
   $("#pf").onsubmit = async (ev) => {
     ev.preventDefault();
     await sync.localSave("profiles", { ...p, user_id: uid, display_name: $("#dn").value.trim() || null, height_cm: num($("#hc").value),
@@ -174,6 +178,7 @@ async function diag() {
     ["Praca offline", navigator.serviceWorker?.controller ? "gotowa" : "niegotowa"], ["Trwały zapis danych", persisted],
     ["Ostatnia synchronizacja", s.lastOk ? new Date(s.lastOk).toLocaleString("pl-PL") : "jeszcze nie"],
     ["Do wysłania", s.pending], ["Odrzucone przez serwer", s.failed]];
+  if (swMissing.length) rows.push(["Brakujące pliki w repozytorium", swMissing.join(", ")]);
   if (s.error) rows.push(["Ostatni błąd", s.error]);
   d.innerHTML = `<h2>Diagnostyka</h2>${rows.map(([k, x]) => `<div class="kv"><span>${k}</span><b>${esc(x)}</b></div>`).join("")}
     <button class="btn sec" id="sn">Synchronizuj teraz</button><button class="btn sec" id="up">Sprawdź aktualizację</button>`;

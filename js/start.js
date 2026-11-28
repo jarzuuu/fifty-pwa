@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2))).replace(".", ",");
 const plDate = (iso) => { const [y, m, d] = String(iso).split("-"); return `${d}.${m}.${y}`; };
 const DAYS = ["p", "w", "ś", "c", "p", "s", "n"];
-const ICON = { run: "assets/sport_run.svg", bike: "assets/sport_bike.svg", swim: "assets/sport_swim.svg", gym: "assets/sport_gym.svg" };
+const ICON = Object.fromEntries([["gym", "assets/sport_gym.svg"], ...cardio.ORDER.map((k) => [k, `assets/sport_${k}.svg`])]);
 let shown = 10;
 
 async function profile() { return (await db.get("profiles", api.userId())) || { user_id: api.userId() }; }
@@ -48,7 +48,7 @@ async function drawList(view, ws, ss) {
   const intBy = new Map(); for (const i of ints) { if (!intBy.has(i.workout_id)) intBy.set(i.workout_id, []); intBy.get(i.workout_id).push(i); }
   const head = (w) => {
     if (w.sport === "gym") { const l = setsBy.get(w.id) || []; return `Siłownia · ${new Set(l.map((x) => x.exercise)).size} ćw. · ${l.length} serii${w.duration_min ? " · " + Math.round(w.duration_min) + " min" : ""}`; }
-    const parts = [cardio.sportName(w.sport) + (w.sub_type === "interwaly" ? " (interwały)" : "")];
+    const parts = [cardio.sportName(w.sport) + (w.sub_type === "interwaly" ? " (interwały)" : "") + (w.category === "zawody" ? " 🏁 " + (w.race_name || "zawody") : w.category === "rekreacja" ? " · rekreacja" : "")];
     if (w.distance_km) parts.push(fmtN(Number(w.distance_km)) + " km");
     if (w.duration_min) parts.push(cardio.fmtDur(w.duration_min * 60));
     return parts.join(" · ");
@@ -61,11 +61,12 @@ async function drawList(view, ws, ss) {
     } else {
       const p = cardio.paceText(w.sport, w.distance_km * 1000, w.duration_min * 60); if (p) h += `<div class="dx"><b>Tempo średnie</b><span>${esc(p)}</span></div>`;
       for (const i of (intBy.get(w.id) || []).slice().sort((a, b) => a.seq - b.seq)) {
-        const lab = { warmup: "Rozgrzewka", work: "Odcinek", cooldown: "Schłodzenie" }[i.kind] || i.kind;
-        const dist = i.distance_m ? fmtN(Number(i.distance_m)) + " m" : "", t = i.duration_s ? cardio.fmtDur(i.duration_s) : "", pc = i.pace_s_km ? cardio.fmtDur(i.pace_s_km) + "/km" : "";
+        const lab = { warmup: "Rozgrzewka", work: "Odcinek", cooldown: "Schłodzenie", swim: "Pływanie", t1: "T1", bike: "Rower", t2: "T2", run: "Bieg" }[i.kind] || i.kind;
+        const dist = i.distance_m ? (i.distance_m >= 1000 ? fmtN(i.distance_m / 1000) + " km" : fmtN(Number(i.distance_m)) + " m") : "", t = i.duration_s ? cardio.fmtDur(i.duration_s) : "", pc = i.pace_s_km ? cardio.fmtDur(i.pace_s_km) + "/km" : "";
         h += `<div class="dx"><b>${lab}</b><span>${[dist, t, pc, i.rest_s ? "przerwa " + i.rest_s + " s" : ""].filter(Boolean).join(" · ")}</span></div>`;
       }
     }
+    if (w.category === "zawody" && w.race_dist) h += `<div class="dx"><b>Format</b><span>${esc(w.race_dist)}</span></div>`;
     if (w.avg_hr) h += `<div class="dx"><b>Tętno śr.</b><span>${w.avg_hr} bpm</span></div>`;
     if (w.rpe) h += `<div class="dx"><b>RPE</b><span>${w.rpe}</span></div>`;
     if (w.calories) h += `<div class="dx"><b>Kalorie</b><span>${w.calories} kcal</span></div>`;

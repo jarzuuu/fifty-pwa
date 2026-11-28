@@ -78,12 +78,50 @@ function tick() {
       if (now - A.restEnd < 6000) rest = `<b class="rest end">Koniec przerwy</b>`; else { A.restEnd = null; persist(); }
     }
   }
+  lockPaint();
   bar.hidden = false; document.body.classList.add("hasbar");
   bar.innerHTML = `<span>⏱ ${mmss((now - A.startedAt) / 1000)}</span><span class="rs">${rest || '<em>Trening trwa</em>'}</span>`;
   const el = $("#elapsed"); if (el) el.textContent = mmss((now - A.startedAt) / 1000);
 }
 setInterval(tick, 500);
-export async function init(go) { goTab = go; await loadState(); await cardio.load(); tick(); }
+export async function init(go) { goTab = go; await loadState(); await cardio.load(); lockOn = !!(await db.getMeta("lockscreen")); tick(); }
+
+// ---- EKSPERYMENT: przerwa na ekranie blokady / pasku powiadomien przez Media Session (cichy dzwiek + kontrolki odtwarzacza)
+let lockOn = false, lockAudio = null, lockTitle = "";
+function silenceUrl() {
+  const sr = 8000, n = sr, buf = new ArrayBuffer(44 + n), v = new DataView(buf), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + n, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, "data"); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
+export function setLock(on) { lockOn = on; if (on && A) lockEnsure(); else lockStop(); }
+function lockEnsure() {                                    // wolac z gestu uzytkownika (klik)
+  if (!lockOn || !A || !("mediaSession" in navigator)) return;
+  try {
+    if (!lockAudio) { lockAudio = new Audio(silenceUrl()); lockAudio.loop = true;
+      const ms = navigator.mediaSession;
+      ms.setActionHandler("nexttrack", () => doneNext());
+      ms.setActionHandler("pause", () => { skipRest(); lockAudio && lockAudio.play().catch(() => {}); });
+      ms.setActionHandler("play", () => lockAudio && lockAudio.play().catch(() => {}));
+    }
+    lockAudio.play().catch(() => {}); lockPaint(true);
+  } catch (e) {}
+}
+function lockStop() { try { if (lockAudio) lockAudio.pause(); if ("mediaSession" in navigator) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = "none"; } } catch (e) {} lockTitle = ""; }
+function curEx() { if (!A) return null; return A.ex.find((e) => e.sets.some((s) => !s.done)) || A.ex[A.ex.length - 1] || null; }
+function lockPaint(force) {
+  if (!lockOn || !A || !lockAudio || !("mediaSession" in navigator)) return;
+  const now = Date.now(), left = A.restEnd ? Math.ceil((A.restEnd - now) / 1000) : 0, e = curEx();
+  const title = left > 0 ? "Przerwa " + mmss(left) : A.restEnd ? "Koniec przerwy" : "Trening " + mmss((now - A.startedAt) / 1000);
+  const artist = e ? e.name : "Fifty";
+  if (!force && title === lockTitle) return; lockTitle = title;
+  try { navigator.mediaSession.metadata = new MediaMetadata({ title, artist, album: "Fifty" }); navigator.mediaSession.playbackState = "playing"; } catch (e2) {}
+}
+function doneNext() {
+  if (!A) return; const e = curEx(); if (!e) return; const s = e.sets.find((x) => !x.done); if (!s) return;
+  s.done = true; startRest(e.rest); persist();
+  if (rootEl && document.body.contains(rootEl) && $(".ex", rootEl)) drawActive();
+}
 
 // ------------------------------------------------------------------ ekran Rejestruj
 export async function render(view) {
@@ -99,7 +137,7 @@ async function backToStart(msg) {
   if (msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 }
 
-const ICON = { run: "assets/sport_run.svg", bike: "assets/sport_bike.svg", swim: "assets/sport_swim.svg", gym: "assets/sport_gym.svg" };
+const ICON = Object.fromEntries([["gym", "assets/sport_gym.svg"], ...cardio.ORDER.map((k) => [k, `assets/sport_${k}.svg`])]);
 async function drawStart() {
   const ws = (await sync.list("workouts")).sort((a, b) => ((b.started_at || b.workout_date) > (a.started_at || a.workout_date) ? 1 : -1));
   const gymWs = ws.filter((w) => w.sport === "gym");
@@ -108,7 +146,7 @@ async function drawStart() {
   const last = gymWs[0];
   const line = (w) => {
     if (w.sport === "gym") { const c = cnt.get(w.id) || { sets: 0, ex: new Set() }; return `${c.ex.size} ćw. · ${c.sets} serii${w.duration_min ? " · " + Math.round(w.duration_min) + " min" : ""}`; }
-    const parts = [cardio.sportName(w.sport) + (w.sub_type === "interwaly" ? " (interwały)" : "")];
+    const parts = [cardio.sportName(w.sport) + (w.sub_type === "interwaly" ? " (interwały)" : "") + (w.category === "zawody" ? " 🏁 " + (w.race_name || "zawody") : w.category === "rekreacja" ? " · rekreacja" : "")];
     if (w.distance_km) parts.push((+Number(w.distance_km).toFixed(2)).toString().replace(".", ",") + " km");
     if (w.duration_min) parts.push(cardio.fmtDur(w.duration_min * 60));
     const p = cardio.paceText(w.sport, w.distance_km * 1000, w.duration_min * 60); if (p && w.sub_type !== "interwaly") parts.push(p);
@@ -119,9 +157,9 @@ async function drawStart() {
       <button class="btn" data-a="new" style="margin-top:0">Zacznij pusty trening</button>
       ${last ? `<button class="btn sec" data-a="repeat">Powtórz ostatni (${plDate(last.workout_date)})</button>` : ""}
     </div>
-    <div class="card"><h2>Bieg, rower, pływanie</h2>
-      <div class="sports">${["run", "bike", "swim"].map((k) => `<button data-a="cardio" data-sport="${k}"><img src="${ICON[k]}" alt="">${cardio.sportName(k)}</button>`).join("")}</div>
-      <div class="muted" style="font-size:13px;margin-top:10px">Wpis ciągły lub z interwałami. Data domyślnie dzisiejsza, można wpisać zaległy trening.</div></div>
+    <div class="card"><h2>Cardio</h2>
+      <div class="sports">${cardio.ORDER.map((k) => `<button data-a="cardio" data-sport="${k}"><img src="${ICON[k]}" alt="">${cardio.sportName(k)}</button>`).join("")}</div>
+      <div class="muted" style="font-size:13px;margin-top:10px">Rekreacja, trening albo zawody. Wpis ciągły lub z interwałami (triathlon z T1 i T2). Data domyślnie dzisiejsza, można wpisać zaległy trening.</div></div>
     <div class="card"><h2>Ostatnie treningi</h2>${ws.length ? ws.slice(0, 15).map((w) => `<div class="kv hist"><span><img class="hi" src="${ICON[w.sport] || "assets/sport_other.svg"}" alt=""><b>${plDate(w.workout_date)}</b><br><small class="muted">${esc(line(w))}${w.rpe ? " · RPE " + w.rpe : ""}</small></span><button class="ghost" data-a="delw" data-id="${w.id}" aria-label="Usuń">🗑</button></div>`).join("") : '<div class="muted">Jeszcze nic. Zacznij pierwszy trening.</div>'}</div>`;
 }
 
@@ -158,14 +196,14 @@ function onInput(ev) {
 }
 async function onClick(ev) {
   const b = ev.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
-  if (a === "new") { A = { id: crypto.randomUUID(), startedAt: Date.now(), ex: [] }; persist(); drawActive(); return openPicker((n) => { A.ex.push(newEx(n)); persist(); drawActive(); }); }
+  if (a === "new") { A = { id: crypto.randomUUID(), startedAt: Date.now(), ex: [] }; persist(); lockEnsure(); drawActive(); return openPicker((n) => { A.ex.push(newEx(n)); persist(); drawActive(); }); }
   if (a === "repeat") return repeatLast();
   if (a === "cardio") return cardio.start(b.dataset.sport, rootEl, backToStart);
   if (a === "delw") return delWorkout(b.dataset.id);
   if (!A) return;
   if (a === "addex") return openPicker((n) => { A.ex.push(newEx(n)); persist(); drawActive(); scrollTo(0, document.body.scrollHeight); });
   if (a === "finish") return openFinish();
-  if (a === "discard") { if (confirm("Odrzucić cały trening? Nic nie zostanie zapisane.")) { A = null; cancelBeeps(); await db.setMeta("active", null); tick(); drawStart(); } return; }
+  if (a === "discard") { if (confirm("Odrzucić cały trening? Nic nie zostanie zapisane.")) { A = null; cancelBeeps(); lockStop(); await db.setMeta("active", null); tick(); drawStart(); } return; }
   const exEl = b.closest(".ex"); if (!exEl) return; const i = +exEl.dataset.i, e = A.ex[i];
   const setEl = b.closest(".set"), si = setEl ? +setEl.dataset.s : -1, s = e.sets[si];
   const bump = (cls, d, step) => { const inp = $("." + cls, setEl); s[cls] = Math.max(0, +((s[cls] || 0) + d * step).toFixed(2)); inp.value = s[cls] ? fmtN(s[cls]) : ""; persist(); };
@@ -174,7 +212,7 @@ async function onClick(ev) {
     case "wp": return bump("w", 1, 2.5);
     case "rm": return bump("r", -1, 1);
     case "rp": return bump("r", 1, 1);
-    case "chk": s.done = !s.done; setEl.classList.toggle("done", s.done); b.classList.toggle("on", s.done); persist(); if (s.done) { audio(); startRest(e.rest); } return;
+    case "chk": s.done = !s.done; setEl.classList.toggle("done", s.done); b.classList.toggle("on", s.done); persist(); if (s.done) { audio(); lockEnsure(); startRest(e.rest); } return;
     case "fill": { const pv = prev.get(e.name).sets[+b.previousElementSibling.dataset.s]; if (pv) { s_fill(b.previousElementSibling, e, pv); } return; }
     case "addset": { const l = e.sets[e.sets.length - 1] || { w: 0, r: 8 }; e.sets.push({ w: l.w, r: l.r, done: false }); persist(); return drawActive(); }
     case "delset": if (e.sets.length > 1) { e.sets.pop(); persist(); drawActive(); } return;
@@ -194,7 +232,7 @@ async function repeatLast() {
   const ss = (await sync.list("workout_sets")).filter((s) => s.workout_id === ws[0].id).sort((a, b) => a.ex_order - b.ex_order || a.set_no - b.set_no);
   const exs = []; const idx = new Map();
   for (const s of ss) { if (!idx.has(s.exercise)) { idx.set(s.exercise, exs.length); exs.push({ name: s.exercise, rest: rests[s.exercise] || 90, sets: [] }); } exs[idx.get(s.exercise)].sets.push({ w: Number(s.weight_kg) || 0, r: Number(s.reps) || 0, done: false }); }
-  A = { id: crypto.randomUUID(), startedAt: Date.now(), ex: exs }; persist(); drawActive();
+  A = { id: crypto.randomUUID(), startedAt: Date.now(), ex: exs }; persist(); lockEnsure(); drawActive();
 }
 async function delWorkout(id) {
   if (!confirm("Usunąć ten trening?")) return;
@@ -258,7 +296,7 @@ function openFinish() {
       for (const e of A.ex) { const ds = e.sets.filter((s) => s.done); if (!ds.length) continue;
         let n = 0; for (const s of ds) await sync.localSave("workout_sets", { workout_id: id, exercise: e.name, ex_order: order, set_no: ++n, weight_kg: s.w, reps: s.r });
         order++; }
-      cancelBeeps(); A = null; await db.setMeta("active", null); prev = null; sh.remove(); tick();
+      cancelBeeps(); lockStop(); A = null; await db.setMeta("active", null); prev = null; sh.remove(); tick();
       const v = document.getElementById("view"); if (v) await render(v);
       const t = document.createElement("div"); t.className = "toast"; t.textContent = "Trening zapisany"; document.body.appendChild(t); setTimeout(() => t.remove(), 2600);
     }

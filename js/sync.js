@@ -37,9 +37,9 @@ export async function list(table) { return (await db.all(table)).filter((r) => !
 
 const SKIP = new Set(["created_at", "updated_at"]);
 function payload(row) { const o = {}; for (const k of Object.keys(row)) if (!SKIP.has(k) && row[k] !== undefined) o[k] = row[k]; return o; }
-const denied = (e) => /permission denied|row-level security/i.test(e.raw || e.message || "");
+const denied = (e) => /permission denied|row-level security|could not find the .* column|does not exist/i.test(e.raw || e.message || "");
 // bledy "chwilowe lub konfiguracyjne": nie odrzucamy danych, tylko czekamy i probujemy pozniej
-const fatal = (e) => e.network || !e.status || e.status >= 500 || e.status === 401 || e.status === 429 || (e.status === 403 && denied(e));
+const fatal = (e) => e.network || !e.status || e.status >= 500 || e.status === 401 || e.status === 429 || ((e.status === 403 || e.status === 400 || e.status === 404) && denied(e));
 
 async function push() {
   const ob = (await db.all("outbox")).filter((e) => !e.failed || denied({ raw: e.err }));   // odrzucone przez uprawnienia: ponawiamy

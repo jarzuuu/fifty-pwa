@@ -2,7 +2,7 @@
 // Zasady jak w starej wersji: 20 XP za trening (max 2 dziennie), do 40 XP za cel tygodnia, +5 XP/tydz. serii (max +50),
 // kary za puste tygodnie (-30, -45, -60), zycowki +100 XP (5K, 10K, polmaraton, maraton, nowe 1RM raz na 30 dni), stare treningi max 2600 XP.
 export const P = { workout: 20, perDay: 2, weekGoal: 40, streakStep: 5, streakMax: 10, penalties: [30, 45, 60], pb: 100, pbCool: 30, histCap: 2600 };
-export const RANKS = [["Rekrut", 0], ["Praktykant", 400], ["Zawodnik", 1200], ["Weteran", 2500], ["Ekspert", 5000], ["Mistrz", 9000], ["Legenda", 15000], ["Elita", 25000]];
+export const RANKS = [["Rekrut", 0], ["Praktykant", 400], ["Zawodnik", 1200], ["Weteran", 2500], ["Ekspert", 5000], ["Mistrz", 9000], ["Elita", 15000], ["Legenda", 25000]];
 const BUCKETS = { "5K": [4.9, 5.5, 5.0], "10K": [9.9, 10.8, 10.0], "Półmaraton": [21.0, 22.3, 21.0975], "Maraton": [42.0, 44.0, 42.195] };
 
 export const dn = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number); return Math.floor(Date.UTC(y, m - 1, d) / 86400000); };
@@ -21,7 +21,8 @@ export function compute({ workouts, sets, settings, today = todayDn() }) {
   const xs = (settings && settings.xp) || {};
   const start = xs.start_date ? dn(xs.start_date) : today;
   const excused = new Set((xs.excused || []).map(dn));
-  const wk = workouts.filter((w) => w.workout_date).map((w) => ({ id: w.id, d: dn(w.workout_date), sport: w.sport, dur: Number(w.duration_min) || 0, km: Number(w.distance_km) || 0, o: (w.started_at || "") + "|" + (w.created_at || "") }))
+  // rekreacja nie liczy sie do XP ani serii
+  const wk = workouts.filter((w) => w.workout_date && w.category !== "rekreacja").map((w) => ({ id: w.id, d: dn(w.workout_date), sport: w.sport, dur: Number(w.duration_min) || 0, km: Number(w.distance_km) || 0, o: (w.started_at || "") + "|" + (w.created_at || "") }))
     .sort((a, b) => a.d - b.d || (a.o < b.o ? -1 : a.o > b.o ? 1 : 0) || (a.id < b.id ? -1 : 1));
   const events = [];                                            // [dayNumber, punkty, rodzaj, opis]
   const perDay = new Map(); for (const w of wk) perDay.set(w.d, (perDay.get(w.d) || 0) + 1);
@@ -81,7 +82,7 @@ export function compute({ workouts, sets, settings, today = todayDn() }) {
     if (pts < 0) total = Math.max(total, RANKS[peak][1]);
     peak = Math.max(peak, Math.min(rankIndex(total), RANKS.length - 2));
   }
-  let idx = rankIndex(total); if (idx === RANKS.length - 1) idx = RANKS.length - 2;     // "Elita" wymaga odznak (jeszcze niedostepne)
+  let idx = rankIndex(total); if (idx === RANKS.length - 1) idx = RANKS.length - 2;     // "Legenda" wymaga odznak (jeszcze niedostepne)
   const nxt = RANKS[idx + 1] || null, base = RANKS[idx][1];
   const mon = monday(today);
   return { xp: total, idx, rank: RANKS[idx][0], next: nxt, frac: nxt ? Math.max(0, Math.min(1, (total - base) / (nxt[1] - base))) : 1, toNext: nxt ? nxt[1] - total : 0,
