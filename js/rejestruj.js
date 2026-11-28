@@ -2,6 +2,7 @@
 import * as db from "./idb.js";
 import * as sync from "./sync.js";
 import { LIBRARY } from "./exercises.js";
+import * as cardio from "./cardio.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -82,29 +83,46 @@ function tick() {
   const el = $("#elapsed"); if (el) el.textContent = mmss((now - A.startedAt) / 1000);
 }
 setInterval(tick, 500);
-export async function init(go) { goTab = go; await loadState(); tick(); }
+export async function init(go) { goTab = go; await loadState(); await cardio.load(); tick(); }
 
 // ------------------------------------------------------------------ ekran Rejestruj
 export async function render(view) {
   if (!prev) await buildPrev();
   view.innerHTML = '<div id="rj"></div>'; rootEl = $("#rj", view);
   rootEl.onclick = onClick; rootEl.oninput = onInput; rootEl.onchange = onInput;
-  A ? drawActive() : await drawStart();
+  if (A) drawActive();
+  else if (cardio.hasDraft()) cardio.resume(rootEl, backToStart);
+  else await drawStart();
+}
+async function backToStart(msg) {
+  const v = document.getElementById("view"); if (v) await render(v);
+  if (msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 }
 
+const ICON = { run: "assets/sport_run.svg", bike: "assets/sport_bike.svg", swim: "assets/sport_swim.svg", gym: "assets/sport_gym.svg" };
 async function drawStart() {
-  const ws = (await sync.list("workouts")).filter((w) => w.sport === "gym").sort((a, b) => ((b.started_at || b.workout_date) > (a.started_at || a.workout_date) ? 1 : -1));
+  const ws = (await sync.list("workouts")).sort((a, b) => ((b.started_at || b.workout_date) > (a.started_at || a.workout_date) ? 1 : -1));
+  const gymWs = ws.filter((w) => w.sport === "gym");
   const ss = await sync.list("workout_sets");
   const cnt = new Map(); for (const s of ss) { const c = cnt.get(s.workout_id) || { sets: 0, ex: new Set() }; c.sets++; c.ex.add(s.exercise); cnt.set(s.workout_id, c); }
-  const last = ws[0];
+  const last = gymWs[0];
+  const line = (w) => {
+    if (w.sport === "gym") { const c = cnt.get(w.id) || { sets: 0, ex: new Set() }; return `${c.ex.size} ćw. · ${c.sets} serii${w.duration_min ? " · " + Math.round(w.duration_min) + " min" : ""}`; }
+    const parts = [cardio.sportName(w.sport) + (w.sub_type === "interwaly" ? " (interwały)" : "")];
+    if (w.distance_km) parts.push((+Number(w.distance_km).toFixed(2)).toString().replace(".", ",") + " km");
+    if (w.duration_min) parts.push(cardio.fmtDur(w.duration_min * 60));
+    const p = cardio.paceText(w.sport, w.distance_km * 1000, w.duration_min * 60); if (p && w.sub_type !== "interwaly") parts.push(p);
+    return parts.join(" · ");
+  };
   rootEl.innerHTML = `<h1>Rejestruj</h1>
     <div class="card"><h2>Siłownia</h2>
-      <button class="btn" data-a="new">Zacznij pusty trening</button>
+      <button class="btn" data-a="new" style="margin-top:0">Zacznij pusty trening</button>
       ${last ? `<button class="btn sec" data-a="repeat">Powtórz ostatni (${plDate(last.workout_date)})</button>` : ""}
     </div>
-    <div class="card soon" style="padding:14px">Bieg, rower i pływanie dojdą w następnym etapie. Ulubione i plany z AI później.</div>
-    <div class="card"><h2>Ostatnie treningi</h2>${ws.length ? ws.slice(0, 12).map((w) => { const c = cnt.get(w.id) || { sets: 0, ex: new Set() };
-      return `<div class="kv hist"><span><b>${plDate(w.workout_date)}</b><br><small class="muted">${c.ex.size} ćw. · ${c.sets} serii${w.duration_min ? " · " + Math.round(w.duration_min) + " min" : ""}${w.rpe ? " · RPE " + w.rpe : ""}</small></span><button class="ghost" data-a="delw" data-id="${w.id}" aria-label="Usuń">🗑</button></div>`; }).join("") : '<div class="muted">Jeszcze nic. Zacznij pierwszy trening.</div>'}</div>`;
+    <div class="card"><h2>Bieg, rower, pływanie</h2>
+      <div class="sports">${["run", "bike", "swim"].map((k) => `<button data-a="cardio" data-sport="${k}"><img src="${ICON[k]}" alt="">${cardio.sportName(k)}</button>`).join("")}</div>
+      <div class="muted" style="font-size:13px;margin-top:10px">Wpis ciągły lub z interwałami. Data domyślnie dzisiejsza, można wpisać zaległy trening.</div></div>
+    <div class="card"><h2>Ostatnie treningi</h2>${ws.length ? ws.slice(0, 15).map((w) => `<div class="kv hist"><span><img class="hi" src="${ICON[w.sport] || "assets/sport_other.svg"}" alt=""><b>${plDate(w.workout_date)}</b><br><small class="muted">${esc(line(w))}${w.rpe ? " · RPE " + w.rpe : ""}</small></span><button class="ghost" data-a="delw" data-id="${w.id}" aria-label="Usuń">🗑</button></div>`).join("") : '<div class="muted">Jeszcze nic. Zacznij pierwszy trening.</div>'}</div>`;
 }
 
 function setRow(si, s, p) {
@@ -142,6 +160,7 @@ async function onClick(ev) {
   const b = ev.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
   if (a === "new") { A = { id: crypto.randomUUID(), startedAt: Date.now(), ex: [] }; persist(); drawActive(); return openPicker((n) => { A.ex.push(newEx(n)); persist(); drawActive(); }); }
   if (a === "repeat") return repeatLast();
+  if (a === "cardio") return cardio.start(b.dataset.sport, rootEl, backToStart);
   if (a === "delw") return delWorkout(b.dataset.id);
   if (!A) return;
   if (a === "addex") return openPicker((n) => { A.ex.push(newEx(n)); persist(); drawActive(); scrollTo(0, document.body.scrollHeight); });
@@ -180,6 +199,7 @@ async function repeatLast() {
 async function delWorkout(id) {
   if (!confirm("Usunąć ten trening?")) return;
   for (const s of await sync.list("workout_sets")) if (s.workout_id === id) await sync.localDelete("workout_sets", s.id);
+  for (const x of await sync.list("workout_intervals")) if (x.workout_id === id) await sync.localDelete("workout_intervals", x.id);
   await sync.localDelete("workouts", id); prev = null; await buildPrev(); drawStart();
 }
 
