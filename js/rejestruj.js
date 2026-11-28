@@ -244,7 +244,15 @@ async function tplSaveGym() {
   await sync.localSave("favorite_templates", { name, data: { type: "gym", ex } }); toast("Zapisano gotowy trening: " + name);
 }
 async function tplGo(id) {
-  const t = (await sync.list("favorite_templates")).find((x) => x.id === id); if (!t || !t.data) return; const d = t.data;
+  const t = (await sync.list("favorite_templates")).find((x) => x.id === id); if (!t || !t.data) return; return tplData(t.data);
+}
+// start z planu tygodnia: przechodzi do Rejestruj i wczytuje sesje (gdy trwa inny trening, pyta)
+export async function launch(d) {
+  if ((A || cardio.hasDraft()) && !confirm("Trwa już inny trening. Zastąpić go treningiem z planu?")) { goTab("rejestruj"); return; }
+  if (A) { A = null; await persist(); } await cardio.discard?.();
+  await goTab("rejestruj"); return tplData(d);
+}
+async function tplData(d) {
   if (d.type === "gym") {
     if (!prev) await buildPrev();
     const ex = (d.ex || []).map((e) => { const p = prev.get(e.name); const sets = p && p.sets.length ? e.sets.map((s, i) => { const q = p.sets[Math.min(i, p.sets.length - 1)]; return { w: q.w, r: q.r || s.r, done: false }; }) : e.sets.map((s) => ({ w: s.w, r: s.r, done: false }));

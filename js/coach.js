@@ -5,6 +5,7 @@ import * as sync from "./sync.js";
 import * as api from "./api.js";
 import * as xp from "./xp.js";
 import * as macro from "./macro.js";
+import * as week from "./week.js";
 
 const DNI = ["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"];
 const SPORT = { run: "Bieganie", treadmill: "Bieżnia", bike: "Rower", bike_ind: "Rower stacjonarny", swim: "Pływanie", tri: "Triathlon", row: "Ergometr wioślarski", walk: "Spacer", gym: "Siłownia", other: "Inny" };
@@ -96,7 +97,7 @@ export async function buildContext(msg, opt = {}) {
   const wkNow = ws.filter((w) => xp.dn(w.workout_date) >= xp.monday(t));
   ctx.ten_tydzien = wkNow.map((w) => `${w.workout_date} ${SPORT[w.sport] || w.sport}`);
   const mac = await activeMacro();
-  if (mac) { ctx.plan = { strategia: mac.nazwa, start: mac.start, koniec: mac.koniec, pozycja_dzis: macro.position(mac, xp.iso(t)) }; if (opt.all) ctx.plan.struktura = macro.forPrompt(mac); }
+  if (mac) { ctx.plan = { strategia: mac.nazwa, start: mac.start, koniec: mac.koniec, pozycja_dzis: macro.position(mac, xp.iso(t)) }; if (opt.all && !opt.lite) ctx.plan.struktura = macro.forPrompt(mac); }
   ctx.pamiec_dlugoterminowa = c.memory || {};
   if (c.notes) ctx.o_mnie_wg_uzytkownika = c.notes;
   ctx.ostatnie_treningi_14_dni = recent(ws, setsBy, t, 14, needs.has("tyg") ? 14 : 8, 250);
@@ -158,4 +159,33 @@ export async function ask(userMsg) {
   if (applied.length) await saveCoach((x) => { x.memory = out; });
   await db.setMeta("coachchat", [...hist, { role: "user", content: userMsg }, { role: "model", content: text }].slice(-40));
   return { text, applied, used: r.used, cap: r.cap, chars: system.length, needs };
+}
+
+// ---- plan tygodnia: zapis w plans (data.kind === "week", data.monday)
+export async function activeWeek(monday) {
+  const rows = (await sync.list("plans")).filter((r) => r.active && r.data && r.data.kind === "week" && r.data.monday === monday).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
+  return rows[0] ? rows[0].data : null;
+}
+export async function saveWeek(monday, nr, plan) {
+  for (const r of await sync.list("plans")) if (r.active && r.data && r.data.kind === "week" && r.data.monday === monday) await sync.localSave("plans", { ...r, active: false });
+  return sync.localSave("plans", { name: "Tydzień " + monday, active: true, data: { kind: "week", monday, nr: nr || null, plan } });
+}
+async function weekCtx(monday) {
+  const { ctx, style } = await buildContext("", { all: true, lite: true }), mac = await activeMacro(), t = xp.iso(xp.todayDn());
+  ctx.tydzien_docelowy = { poniedzialek: monday, jest_to: monday === xp.iso(xp.monday(xp.todayDn())) ? "bieżący tydzień" : "następny tydzień" };
+  if (mac) { const w = mac.tygodnie.find((x) => x.poniedzialek === monday);
+    if (w) { const ph = mac.fazy.find((p) => w.nr >= p.tydzien_od && w.nr <= p.tydzien_do); ctx.tydzien_docelowy = { ...ctx.tydzien_docelowy, nr_w_strategii: w.nr, z: mac.liczba_tygodni, faza: w.faza, typ_fazy: w.typ_fazy, tydzien_w_fazie: w.tydzien_w_fazie, tygodni_w_fazie: w.tygodni_w_fazie, odciazenie: w.odciazenie, test: w.test || null,
+      cel_fazy: ph && ph.cel_fazy, akcent_wytrzymalosc: ph && ph.akcent_wytrzymalosc, akcent_sila: ph && ph.akcent_sila, intensywnosc: ph && ph.intensywnosc };
+      ctx.plan = { ...(ctx.plan || {}), filozofia: mac.filozofia, zasady_adaptacji: mac.zasady_adaptacji }; } }
+  const prevW = await activeWeek(xp.iso(xp.dn(monday) - 7)); if (prevW) ctx.poprzedni_tydzien_plan = (prevW.plan.sessions || []).map((s) => s.nazwa);
+  return { ctx, style };
+}
+export async function genWeek(monday, comment, base) {
+  const { ctx, style } = await weekCtx(monday);
+  let task = `Ułóż plan tygodnia od poniedziałku ${monday} (nr w strategii: ${ctx.tydzien_docelowy.nr_w_strategii || "brak strategii"}).`;
+  if (base) task = `Popraw plan tygodnia od ${monday} według komentarza użytkownika: ${comment.trim() || "brak, dostosuj do realizacji"}. Zachowaj z obecnego planu wszystko, czego komentarz nie dotyczy. Nie zmieniaj faz ani odciążeń strategii. Zwróć pełny plan (7 dni, pełna lista sesji). W "uzasadnienie" napisz krótko, co zmieniłeś.\n\nOBECNY PLAN (JSON):\n` + JSON.stringify(base);
+  else if (comment.trim()) task += " Życzenia i okoliczności użytkownika: " + comment.trim();
+  const { j, used, cap } = await callModel(week.system(ctx, style), task, week.SCHEMA, 0.3);
+  if (!Array.isArray(j.dni) || j.dni.length !== 7) throw new Error("Trener zwrócił niepełny tydzień (" + (j.dni || []).length + " dni). Spróbuj jeszcze raz.");
+  return { plan: j, used, cap, loss: base ? week.sessionsLoss(base.sessions, j.sessions) : [] };
 }

@@ -19,6 +19,7 @@ const RUNPRE = { "5 km": 5, "10 km": 10, "Półmaraton": 21.0975, "Maraton": 42.
 
 let C = null, root = null, onExit = () => {}, saveT = null;
 export const hasDraft = () => !!C;
+export async function discard() { C = null; clearTimeout(saveT); await db.setMeta("cardio", null); }
 export async function load() { C = (await db.getMeta("cardio")) || null; if (C && !C.cat) { C.cat = "trening"; C.race = C.race || { name: "", dist: "" }; C.tri = C.tri || triFresh(); } }
 function persist() { clearTimeout(saveT); saveT = setTimeout(() => db.setMeta("cardio", C), 150); }
 
@@ -65,7 +66,7 @@ function calc() {
 export function start(sport, rootEl, exit) { C = fresh(sport); persist(); root = rootEl; onExit = exit; draw(); }
 export function startFrom(d, rootEl, exit) {
   C = fresh(d.sport); C.mode = d.mode || "cont"; C.cat = d.cat || "trening";
-  if (d.reps) C.reps = { ...C.reps, ...d.reps }; if (d.warm) C.warm = { ...d.warm }; if (d.cool) C.cool = { ...d.cool }; if (d.dist) C.dist = d.dist; if (d.dur) C.dur = d.dur;
+  if (d.reps) C.reps = { ...C.reps, ...d.reps }; if (d.warm) C.warm = { ...d.warm }; if (d.cool) C.cool = { ...d.cool }; if (d.dist) C.dist = d.dist; if (d.dur) C.dur = d.dur; if (d.notes) C.notes = d.notes;
   if (d.tri) C.tri = { ...C.tri, fmt: d.tri.fmt || "", swD: d.tri.swD || "", bkD: d.tri.bkD || "", rnD: d.tri.rnD || "" }; if (d.race) C.race = { name: "", dist: d.race.dist || "" };
   if (C.mode === "int") syncRows(); persist(); root = rootEl; onExit = exit; draw();
 }

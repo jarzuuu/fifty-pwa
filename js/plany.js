@@ -4,12 +4,14 @@ import * as sync from "./sync.js";
 import * as coach from "./coach.js";
 import * as macro from "./macro.js";
 import * as xp from "./xp.js";
+import * as week from "./week.js";
+import * as rj from "./rejestruj.js";
 import { md } from "./trener.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const plDate = (iso) => { const [y, m, d] = String(iso).split("-"); return `${d}.${m}.${y}`; };
 const today = () => xp.iso(xp.todayDn());
-let busy = false, note = "";
+let busy = false, note = "", tgt = 0;
 
 function css() {
   if (document.getElementById("pl-style")) return;
@@ -21,6 +23,7 @@ function css() {
 .ph summary span{flex:1}.ph summary small{display:block;color:var(--mut)}.ph.cur summary b:after{content:" · teraz";color:var(--blue);font-weight:600}
 .ph .pb{padding:0 0 12px;font-size:14px;line-height:1.45}.ph .pb p{margin:0 0 6px}
 .warn{background:#3A3022;border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}.warn b{color:var(--warn)}
+.dy summary b{font-weight:600}.dy.today summary b:after{content:" · dziś";color:var(--blue)}.dy.done summary:after{content:"✓";color:var(--ok);font-weight:700;margin-left:6px}.dy.rest{opacity:.8}.pb ul{margin:4px 0 8px 18px;padding:0}.chip2{display:inline-block;border:1px solid var(--line);border-radius:12px;padding:3px 9px;font-size:13px;margin:0 6px 6px 0}.sbtn{width:auto!important;margin:6px 8px 0 0!important;padding:0 14px}.seg{display:flex;gap:8px;margin-bottom:8px}.seg button{flex:1;height:42px;border-radius:12px;border:1px solid var(--line);background:none;color:var(--text);font-size:15px}.seg button.on{background:var(--blue);color:#0B1620;border-color:var(--blue);font-weight:700}
 .pbtn{display:flex;gap:10px}.pbtn .btn{margin-top:12px}textarea{margin-top:6px}`;
   document.head.appendChild(s);
 }
@@ -47,10 +50,45 @@ function macroHtml(L, t) {
     ${L.zasady_adaptacji.length ? `<div style="font-weight:600;margin:14px 0 4px">Zasady adaptacji</div>${L.zasady_adaptacji.map((x) => `<div style="font-size:14px;padding:3px 0">• ${esc(x)}</div>`).join("")}` : ""}`;
 }
 
+
+const DS = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"], SPORT_DAY = { Siłownia: "gym", Bieganie: "run", Rower: "bike", Pływanie: "swim" };
+function weekHtml(W, monday, ws, t, mode) {
+  const P = W.plan, sess = P.sessions || [], byDay = new Map(); const rest = [];
+  sess.forEach((x, i) => { const d = week.dayOf(x); if (d < 0) rest.push(i); else { if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(i); } });
+  const mine = ws.filter((w) => w.workout_date >= monday && w.workout_date <= xp.iso(xp.dn(monday) + 6)), used = new Set();
+  const doneFor = (x, dayIso) => { const sp = week.sportOf(x.typ); return sp && mine.some((w, k) => !used.has(k) && w.sport === sp && (!dayIso || w.workout_date === dayIso) && (used.add(k), true)); };
+  let planned = 0, done = 0; const dayDone = new Set();
+  sess.forEach((x, i) => { if (!week.sportOf(x.typ)) return; planned++; const d = week.dayOf(x); if (doneFor(x, d >= 0 ? xp.iso(xp.dn(monday) + d) : null)) { done++; if (d >= 0) dayDone.add(d); } });
+  const btn = (i) => { const x = sess[i]; return week.startable(x) && mode === "saved" ? `<button class="btn sec sm sbtn" data-go="${i}">▶ ${esc(x.nazwa.length > 30 ? x.nazwa.slice(0, 28) + "…" : x.nazwa)}</button>` : ""; };
+  const ti = xp.dn(t) - xp.dn(monday), todayBtns = mode === "saved" && ti >= 0 && ti < 7 && (byDay.get(ti) || []).some((i) => week.startable(sess[i])) ? `<div class="warn" style="background:#1F3040;margin:12px 0 0"><b style="color:var(--blue)">Dziś w planie</b><div>${esc(((P.dni || [])[ti] || {}).tytul || "")}</div>${(byDay.get(ti) || []).map(btn).join("")}</div>` : "";
+  const days = (P.dni || []).map((d, i) => { const iso = xp.iso(xp.dn(monday) + i), isRest = /Odpoczynek|Regeneracja/.test(d.rodzaj);
+    return `<details class="ph dy${iso === t ? " today" : ""}${dayDone.has(i) ? " done" : ""}${isRest ? " rest" : ""}"><summary><span><b>${DS[i]} ${iso.slice(8)}.${iso.slice(5, 7)} · ${esc(d.tytul)}</b><small>${esc(d.rodzaj)}${d.czas_min ? " · " + d.czas_min + " min" : ""}</small></span></summary>
+      <div class="pb"><p>${esc(d.cel_sesji)}</p><ul>${(d.przebieg || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p><b>Intensywność:</b> ${esc(d.intensywnosc)}</p><p><b>Słabszy dzień:</b> ${esc(d.warunki_i_alternatywa)}</p>${(byDay.get(i) || []).map(btn).join("")}</div></details>`; }).join("");
+  return `<div class="kv"><span>${plDate(monday)} → ${plDate(xp.iso(xp.dn(monday) + 6))}</span><b>${mode === "saved" ? `${done}/${planned} sesji` : "propozycja"}</b></div>
+    <div style="font-weight:600;margin-top:6px">${esc(P.cel_tygodnia)}</div>
+    <div style="margin:8px 0">${(P.akcenty || []).map((a) => `<span class="chip2">${esc(a)}</span>`).join("")}</div>
+    <div style="font-size:14px;line-height:1.45">${md(P.micro_content)}</div>
+    ${todayBtns}
+    <div style="margin-top:8px">${days}</div>
+    ${rest.length ? `<div class="pb">${rest.map(btn).join("")}</div>` : ""}
+    ${(P.kryteria_decyzyjne || []).length ? `<div style="font-weight:600;margin:12px 0 4px">Kiedy zmienić plan</div>${P.kryteria_decyzyjne.map((x) => `<div style="font-size:14px;padding:2px 0">• ${esc(x)}</div>`).join("")}` : ""}
+    ${P.uzasadnienie ? `<div class="muted" style="font-size:13px;margin-top:10px">${esc(P.uzasadnienie)}</div>` : ""}`;
+}
+
 export async function render(view) {
   css(); const t = today(), act = await coach.activeMacro(), prop = await db.getMeta("macroprop");
   const goals = (await sync.list("goals")).filter((g) => g.status !== "done").length;
+  const ws = await sync.list("workouts"), mon0 = macro.mondayOf(t), monday = xp.iso(xp.dn(mon0) + 7 * tgt), saved = await coach.activeWeek(monday), wprop = await db.getMeta("weekprop");
+  const wp = wprop && wprop.monday === monday ? wprop : null;
   view.innerHTML = `<h1>Plany</h1>
+  <div class="card" id="wk"><h2>Plan tygodnia</h2>
+    <div class="seg"><button data-tg="0" class="${tgt === 0 ? "on" : ""}">Ten tydzień</button><button data-tg="1" class="${tgt === 1 ? "on" : ""}">Następny</button></div>
+    ${wp ? `<div class="warn" style="margin-top:0"><b>Propozycja do zatwierdzenia.</b> Nic nie jest zapisane, dopóki nie zatwierdzisz.${wp.loss.length ? `<div>Uwaga, nowy plan ma mniej sesji: ${esc(wp.loss.join("; "))}</div>` : ""}</div>${weekHtml(wp, monday, ws, t, "prop")}
+      <label for="wc">Chcesz coś poprawić?</label><textarea id="wc" placeholder="np. bez biegu w czwartek, siłownia tylko 2 razy"></textarea>
+      <div class="pbtn"><button class="btn" id="wok">Zatwierdź</button><button class="btn sec" id="wrev">Popraw</button><button class="btn sec" id="wno" style="width:90px">Odrzuć</button></div>`
+     : saved ? weekHtml(saved, monday, ws, t, "saved") + `<div id="wform" hidden><label for="wc">Co zmienić? (choroba, brak czasu, zmęczenie…)</label><textarea id="wc" placeholder="np. jestem przeziębiony, lżej do końca tygodnia"></textarea><button class="btn" id="wgo">Przelicz tydzień</button></div><div class="pbtn"><button class="btn sec sm" id="wedit">Przelicz / popraw</button><button class="btn sec sm" id="wnew">Nowy plan</button></div>`
+     : `<div class="muted" style="font-size:14px">Brak planu na ten tydzień.${act ? "" : " Warto najpierw ułożyć strategię poniżej, ale możesz też od razu poprosić o plan."}</div><div id="wform"><label for="wc">Życzenia i okoliczności (opcjonalnie)</label><textarea id="wc" placeholder="np. 4 treningi, w sobotę wyjazd, boli kolano"></textarea><button class="btn" id="wgo">Wygeneruj plan tygodnia</button></div>`}
+    <div class="tinfo" id="winfo">${esc(note)}</div></div>
   ${prop ? `<div class="card" id="prop"><h2>Propozycja strategii</h2><div class="muted" style="font-size:13px;margin-bottom:8px">Nic nie jest zapisane, dopóki nie zatwierdzisz.</div>${macroHtml(prop.laid, t)}
      <label for="pc">Chcesz coś poprawić?</label><textarea id="pc" placeholder="np. mniej biegania w tygodniu, start w maju zamiast czerwca"></textarea>
      <div class="pbtn"><button class="btn" id="pok">Zatwierdź</button><button class="btn sec" id="prev">Popraw</button><button class="btn sec" id="pno" style="width:90px">Odrzuć</button></div></div>` : ""}
@@ -61,8 +99,9 @@ export async function render(view) {
     <div id="rform" hidden><label for="rc">Co zmienić w strategii?</label><textarea id="rc" placeholder="np. cel 5 km przesuń na wrzesień, choroba w zeszłym tygodniu"></textarea><button class="btn" id="rgo">Skoryguj propozycję</button></div>
     <div class="pbtn"><button class="btn sec sm" id="gnew">${act ? "Nowa strategia" : "Zaproponuj strategię"}</button>${act ? '<button class="btn sec sm" id="grev">Popraw</button>' : ""}</div>
     <div class="tinfo" id="pinfo">${esc(note)}</div></div>
-  <div class="card soon" style="padding:14px">Plan tygodnia (rozpisane dni, start treningu z planu) dojdzie w następnym etapie.</div>`;
+`;
   bind(view, act, prop);
+  bindWeek(view, { monday, saved, wp, mon0 });
 }
 
 function bind(view, act, prop) {
@@ -84,4 +123,26 @@ function bind(view, act, prop) {
     $("#pno").onclick = async () => { await db.setMeta("macroprop", null); note = ""; render(view); };
     $("#prev").onclick = () => run("Trener poprawia propozycję", () => coach.reviseMacro(prop.laid, $("#pc").value));
   }
+}
+
+function bindWeek(view, { monday, saved, wp }) {
+  const $ = (q) => view.querySelector(q), info = $("#winfo");
+  view.querySelectorAll("[data-tg]").forEach((b) => (b.onclick = () => { tgt = +b.dataset.tg; note = ""; render(view); }));
+  const run = async (label, fn) => {
+    if (busy) return; if (!navigator.onLine) { info.textContent = "Trener potrzebuje internetu."; return; }
+    busy = true; info.textContent = label + " (to potrwa do minuty)…"; view.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    try { const r = await fn(); await db.setMeta("weekprop", { monday, plan: r.plan, loss: r.loss, at: Date.now() }); note = `Zapytań dziś: ${r.used}/${r.cap}`; }
+    catch (e) { note = e.message || "Błąd"; }
+    busy = false; render(view);
+  };
+  const cm = () => ($("#wc") ? $("#wc").value : "");
+  if ($("#wgo")) $("#wgo").onclick = () => run("Trener układa tydzień", () => coach.genWeek(monday, cm(), saved ? saved.plan : null));
+  if ($("#wedit")) $("#wedit").onclick = () => { $("#wform").hidden = !$("#wform").hidden; };
+  if ($("#wnew")) $("#wnew").onclick = () => { if (confirm("Ułożyć nowy plan tygodnia od zera? Obecny zostanie zastąpiony dopiero po zatwierdzeniu.")) run("Trener układa tydzień", () => coach.genWeek(monday, cm(), null)); };
+  if (wp) {
+    $("#wok").onclick = async () => { const mac = await coach.activeMacro(), w = mac && mac.tygodnie.find((x) => x.poniedzialek === monday); await coach.saveWeek(monday, w && w.nr, wp.plan); await db.setMeta("weekprop", null); note = "Plan tygodnia zapisany."; render(view); };
+    $("#wno").onclick = async () => { await db.setMeta("weekprop", null); note = ""; render(view); };
+    $("#wrev").onclick = () => run("Trener poprawia propozycję", () => coach.genWeek(monday, cm(), wp.plan));
+  }
+  view.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { const x = (saved.plan.sessions || [])[+b.dataset.go], d = x && week.toTemplate(x); if (d) rj.launch(d); }));
 }
