@@ -245,17 +245,21 @@ async function openPicker(onPick) {
   const lib = [...LIBRARY, ...custom.filter((c) => !LIBRARY.some((l) => norm(l.n) === norm(c.n)))];
   const recent = [...(prev || new Map()).entries()].sort((a, b) => (b[1].date > a[1].date ? 1 : -1)).slice(0, 8).map((x) => x[0]);
   const sh = document.createElement("div"); sh.className = "sheet";
-  sh.innerHTML = `<div class="sin"><div class="sbar"><input id="sq" placeholder="Szukaj ćwiczenia…" autocomplete="off"><button class="ghost" id="sx">Zamknij</button></div><div id="sl"></div></div>`;
+  sh.innerHTML = `<div class="sin"><div class="sbar"><input id="sq" placeholder="Szukaj ćwiczenia…" autocomplete="off"><button class="ghost" id="sx">Zamknij</button></div><div class="chips" id="sg" style="padding:8px 16px 4px;flex-wrap:nowrap;overflow-x:auto"></div><div id="sl"></div></div>`;
   document.body.appendChild(sh);
   const close = () => sh.remove();
+  let grp = "";
+  const gnames = [...new Set(lib.map((x) => x.g))];
+  const drawG = () => { $("#sg", sh).innerHTML = ["", ...gnames].map((g) => `<button data-g="${esc(g)}" class="${g === grp ? "on" : ""}" style="white-space:nowrap">${g ? esc(g) : "Wszystkie"}</button>`).join(""); };
+  $("#sg", sh).onclick = (ev) => { const b = ev.target.closest("[data-g]"); if (!b) return; grp = b.dataset.g; drawG(); draw(); };
   const draw = () => {
     const q = norm($("#sq", sh).value).trim(), toks = q.split(/\s+/).filter(Boolean); let h = "";
     const item = (n, g) => `<button class="pi" data-n="${esc(n)}">${esc(n)}<small>${esc(g || "")}</small></button>`;
     if (!toks.length) {
-      if (recent.length) h += `<h3>Ostatnio</h3>` + recent.map((n) => item(n, "")).join("");
-      const groups = [...new Set(lib.map((x) => x.g))]; for (const g of groups) h += `<h3>${esc(g)}</h3>` + lib.filter((x) => x.g === g).map((x) => item(x.n, "")).join("");
+      if (recent.length && !grp) h += `<h3>Ostatnio</h3>` + recent.map((n) => item(n, "")).join("");
+      const groups = grp ? [grp] : gnames; for (const g of groups) h += `<h3>${esc(g)}</h3>` + lib.filter((x) => x.g === g).map((x) => item(x.n, "")).join("");
     } else {
-      const hit = lib.filter((x) => { const hay = norm(x.n + " " + (x.a || []).join(" ")); return toks.every((t) => hay.includes(t)); });
+      const hit = lib.filter((x) => (!grp || x.g === grp)).filter((x) => { const hay = norm(x.n + " " + (x.a || []).join(" ")); return toks.every((t) => hay.includes(t)); });
       h += hit.slice(0, 40).map((x) => item(x.n, x.g)).join("");
       const typed = $("#sq", sh).value.trim();
       if (typed && !lib.some((x) => norm(x.n) === q)) h += `<button class="pi add" data-new="${esc(typed)}">＋ Dodaj własne: „${esc(typed)}”</button>`;
@@ -268,7 +272,7 @@ async function openPicker(onPick) {
     if (p.dataset.new) { const name = p.dataset.new.trim(); await sync.localSave("exercises", { name, muscle_group: "Własne", aliases: [] }); close(); return onPick(name); }
     close(); onPick(p.dataset.n);
   });
-  $("#sq", sh).oninput = draw; draw(); setTimeout(() => $("#sq", sh).focus(), 50);
+  $("#sq", sh).oninput = draw; drawG(); draw(); setTimeout(() => $("#sq", sh).focus(), 50);
 }
 
 // ------------------------------------------------------------------ zakonczenie

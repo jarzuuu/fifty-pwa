@@ -18,8 +18,10 @@ let tab = TABS.some((t) => t[0] === location.hash.slice(1)) ? location.hash.slic
 let swVersion = "?", swMissing = [];
 
 // ---------------------------------------------------------------- service worker + aktualizacje
-function showBanner(worker) {
+async function showBanner(worker) {
   if ($("#upd")) return;
+  // brak trwajacego treningu -> aktualizuj od razu, bez klikania (dane sa w pamieci telefonu, nic nie ginie)
+  try { if (!(await db.getMeta("active")) && !(await db.getMeta("cardio"))) { worker.postMessage({ type: "SKIP_WAITING" }); return; } } catch (e) {}
   const b = document.createElement("div"); b.className = "banner"; b.id = "upd";
   b.innerHTML = '<span>Dostępna nowa wersja</span><button>Odśwież</button>';
   b.querySelector("button").onclick = () => { worker.postMessage({ type: "SKIP_WAITING" }); b.querySelector("button").textContent = "…"; };
