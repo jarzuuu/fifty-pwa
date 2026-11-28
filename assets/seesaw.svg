@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 170">
+<style>
+.t{animation:w 5.2s ease-in-out infinite}
+.r{animation:b .52s ease-in-out infinite alternate}
+@keyframes w{0%{transform:rotate(-11deg)}14%{transform:rotate(8deg)}28%{transform:rotate(-5deg)}42%{transform:rotate(3deg)}56%{transform:rotate(-1.4deg)}70%{transform:rotate(0)}88%{transform:rotate(0)}100%{transform:rotate(-11deg)}}
+@keyframes b{from{transform:translateY(0)}to{transform:translateY(-2.5px)}}
+@media (prefers-reduced-motion:reduce){.t,.r{animation:none}}
+</style>
+<line x1="30" y1="154" x2="290" y2="154" stroke="#3A3E45" stroke-width="2" stroke-linecap="round"/>
+<g transform="translate(160 108)">
+<polygon points="0,4 -17,46 17,46" fill="#2B2E33" stroke="#6B7078" stroke-width="1.6" stroke-linejoin="round"/>
+<g class="t">
+<rect x="-122" y="-5" width="244" height="10" rx="5" fill="#2B2E33" stroke="#6B7078" stroke-width="1.6"/>
+<g fill="#4FA8E3">
+<rect x="-106" y="-29" width="7" height="24" rx="2"/><rect x="-71" y="-29" width="7" height="24" rx="2"/>
+<rect x="-99" y="-24" width="4" height="14" rx="1" opacity=".75"/><rect x="-75" y="-24" width="4" height="14" rx="1" opacity=".75"/>
+</g>
+<line x1="-95" y1="-17" x2="-75" y2="-17" stroke="#EAF5FC" stroke-width="3.4" stroke-linecap="round"/>
+<g class="r"><g fill="none" stroke="#EAF5FC" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="87" cy="-53" r="5.2" fill="#EAF5FC" stroke="none"/>
+<path d="M85 -45 L80 -26"/>
+<path d="M80 -26 L90 -17 L93 -7"/>
+<path d="M80 -26 L71 -18 L63 -11"/>
+<path d="M84 -41 L94 -37 L97 -45"/>
+<path d="M84 -41 L74 -36 L68 -29"/>
+</g></g>
+</g>
+<circle cx="0" cy="0" r="5.5" fill="#4FA8E3"/><circle cx="0" cy="0" r="2" fill="#181B20"/>
+</g>
+</svg>

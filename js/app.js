@@ -1,0 +1,185 @@
+import * as api from "./api.js";
+import * as db from "./idb.js";
+import * as sync from "./sync.js";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const I = {
+  start: '<path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+  plany: '<path d="M4 5h16v16H4z M4 10h16 M9 3v4 M15 3v4"/>',
+  rejestruj: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8 M8 12h8"/>',
+  postepy: '<path d="M3 17l6-6 4 4 8-8 M15 7h6v6"/>',
+  ja: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+};
+const TABS = [["start", "Start"], ["plany", "Plany"], ["rejestruj", "Rejestruj"], ["postepy", "Postępy"], ["ja", "Ja"]];
+let tab = TABS.some((t) => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : "start";
+let swVersion = "?";
+
+// ---------------------------------------------------------------- service worker + aktualizacje
+function showBanner(worker) {
+  if ($("#upd")) return;
+  const b = document.createElement("div"); b.className = "banner"; b.id = "upd";
+  b.innerHTML = '<span>Dostępna nowa wersja</span><button>Odśwież</button>';
+  b.querySelector("button").onclick = () => { worker.postMessage({ type: "SKIP_WAITING" }); b.querySelector("button").textContent = "…"; };
+  document.body.appendChild(b);
+}
+let swReg = null;
+async function registerSW() {
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    const hadController = !!navigator.serviceWorker.controller;
+    swReg = await navigator.serviceWorker.register("./sw.js");
+    if (swReg.waiting && navigator.serviceWorker.controller) showBanner(swReg.waiting);
+    swReg.addEventListener("updatefound", () => {
+      const w = swReg.installing; if (!w) return;
+      w.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) showBanner(w); });
+    });
+    let reloaded = false;                       // przeladuj tylko przy AKTUALIZACJI (nie przy pierwszej instalacji)
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (reloaded || !hadController) return; reloaded = true; location.reload(); });
+    const check = () => swReg.update().catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+    setInterval(check, 30 * 60 * 1000);
+    getVersion().then((v) => { swVersion = v; diag(); });
+  } catch (e) { /* bez SW aplikacja dziala tylko online */ }
+}
+function getVersion() {
+  return new Promise((res) => {
+    const c = navigator.serviceWorker.controller; if (!c) return res("brak");
+    const ch = new MessageChannel(); ch.port1.onmessage = (e) => res(e.data); c.postMessage({ type: "GET_VERSION" }, [ch.port2]);
+    setTimeout(() => res("?"), 1500);
+  });
+}
+
+// ---------------------------------------------------------------- pomocnicze UI
+function toast(msg) {
+  document.querySelectorAll(".toast").forEach((t) => t.remove());
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}
+function chipInfo() {
+  const s = sync.state;
+  if (s.syncing) return ["sync", "Synchronizacja…"];
+  const off = !navigator.onLine || s.online === false;
+  if (off) return ["off", "Offline" + (s.pending ? ` · do wysłania: ${s.pending}` : "")];
+  if (s.pending) return ["wait", `Do wysłania: ${s.pending}`];
+  if (s.error) return ["err", "Błąd synchronizacji"];
+  if (s.lastOk) return ["ok", "Zsynchronizowano " + new Date(s.lastOk).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })];
+  return ["ok", "Online"];
+}
+function paintChip() { const c = $("#chip"); if (!c) return; const [k, t] = chipInfo(); c.className = "chip " + k; c.innerHTML = `<i></i>${esc(t)}`; }
+const num = (v) => { v = String(v ?? "").replace(",", ".").trim(); if (v === "") return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+const int = (v) => { const n = num(v); return n === null ? null : Math.round(n); };
+
+// ---------------------------------------------------------------- ekran logowania
+function showAuth(mode = "in", note = "") {
+  $("#app").innerHTML = `<div class="auth">
+    <img class="logo" src="assets/logo.svg" alt=""><img class="napis" src="assets/napis.svg" alt="Fifty">
+    <div class="tag">Balans w każdym ruchu</div>
+    <div class="tabs"><button data-m="in" class="${mode === "in" ? "on" : ""}">Zaloguj</button><button data-m="up" class="${mode === "up" ? "on" : ""}">Załóż konto</button></div>
+    <form class="card" id="af" style="width:100%" autocomplete="on">
+      <label for="em">E-mail</label><input id="em" type="email" inputmode="email" autocomplete="username" required>
+      <label for="pw">Hasło</label><input id="pw" type="password" autocomplete="${mode === "in" ? "current-password" : "new-password"}" required minlength="6">
+      <button class="btn" id="ab">${mode === "in" ? "Zaloguj" : "Załóż konto"}</button>
+      <div class="msg ${note && note.ok ? "ok" : ""}" id="am">${esc(note && note.t || "")}</div>
+    </form></div>`;
+  document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => showAuth(b.dataset.m)));
+  $("#af").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const email = $("#em").value.trim(), pw = $("#pw").value, btn = $("#ab"), msg = $("#am");
+    btn.disabled = true; msg.className = "msg"; msg.textContent = "";
+    try {
+      if (mode === "up") {
+        const r = await api.signUp(email, pw);
+        if (r.confirm) { showAuth("in", { ok: true, t: "Konto utworzone. Potwierdź adres e-mail, potem zaloguj się." }); return; }
+      } else await api.signIn(email, pw);
+      await afterLogin();
+    } catch (e) { msg.textContent = e.message; btn.disabled = false; }
+  };
+}
+async function afterLogin() {
+  const uid = api.userId();
+  const prev = await db.getMeta("uid");
+  if (prev && prev !== uid) await db.wipe();            // inny uzytkownik na tym telefonie: czyste dane
+  await db.setMeta("uid", uid);
+  await showMain(); sync.start();
+}
+
+// ---------------------------------------------------------------- ekran glowny
+async function showMain() {
+  $("#app").innerHTML = `<div class="top"><img src="assets/napis.svg" alt="Fifty"><div id="chip" class="chip"><i></i></div></div>
+    <main id="view"></main>
+    <nav><div class="in">${TABS.map(([k, n]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}"><svg viewBox="0 0 24 24">${I[k]}</svg>${n}</button>`).join("")}</div></nav>`;
+  document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => go(b.dataset.t)));
+  paintChip(); await renderTab();
+}
+async function go(t) {
+  tab = t; history.replaceState(null, "", "#" + t);
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+  await renderTab(); scrollTo(0, 0);
+}
+async function renderTab() {
+  const v = $("#view"); if (!v) return;
+  if (tab === "ja") return renderJa(v);
+  const soon = { start: ["Start", "Tu pojawi się seria tygodni, ostatnie treningi i „Na dziś”. (etap 5)"],
+    plany: ["Plany", "Plan tygodnia, strategia i Trener AI. (etap 8)"],
+    rejestruj: ["Rejestruj", "Siłownia, bieg, rower, pływanie: także bez internetu. (etapy 3–4)"],
+    postepy: ["Postępy", "Wykresy, rekordy i historia. (etap 6)"] }[tab];
+  const p = await db.get("profiles", api.userId());
+  const hello = tab === "start" && p && p.display_name ? `<h1>Cześć, ${esc(p.display_name)}</h1>` : `<h1>${soon[0]}</h1>`;
+  v.innerHTML = `${hello}<div class="card soon">${esc(soon[1])}<br><br>Szkielet działa. Aplikacja uruchamia się też bez internetu.</div>`;
+}
+
+// ---------------------------------------------------------------- Ja
+async function renderJa(v) {
+  const uid = api.userId(), p = (await db.get("profiles", uid)) || {};
+  const val = (x) => esc(x ?? "");
+  v.innerHTML = `<h1>Ja</h1>
+  <form class="card" id="pf"><h2>Profil</h2>
+    <label for="dn">Imię / nick</label><input id="dn" value="${val(p.display_name)}" autocomplete="nickname">
+    <div class="row"><div><label for="hc">Wzrost (cm)</label><input id="hc" inputmode="decimal" value="${val(p.height_cm)}"></div>
+    <div><label for="wk">Waga (kg)</label><input id="wk" inputmode="decimal" value="${val(p.weight_kg)}"></div></div>
+    <div class="row"><div><label for="hm">HR max</label><input id="hm" inputmode="numeric" value="${val(p.hr_max)}"></div>
+    <div><label for="by">Rok urodzenia</label><input id="by" inputmode="numeric" value="${val(p.birth_year)}"></div></div>
+    <button class="btn">Zapisz</button></form>
+  <div class="card"><h2>Konto</h2><div class="kv"><span>E-mail</span><b>${esc(api.getSession()?.user?.email)}</b></div>
+    <button class="btn sec" id="lo">Wyloguj</button></div>
+  <div class="card" id="diag"></div>`;
+  $("#pf").onsubmit = async (ev) => {
+    ev.preventDefault();
+    await sync.localSave("profiles", { ...p, user_id: uid, display_name: $("#dn").value.trim() || null, height_cm: num($("#hc").value),
+      weight_kg: num($("#wk").value), hr_max: int($("#hm").value), birth_year: int($("#by").value) });
+    toast(navigator.onLine ? "Zapisano" : "Zapisano. Wyślę po powrocie internetu");
+  };
+  $("#lo").onclick = async () => {
+    await sync.refreshCounts();
+    if (sync.state.pending && !confirm(`Masz ${sync.state.pending} niewysłanych zmian. Wylogowanie je usunie. Wylogować?`)) return;
+    await api.signOut(); await db.wipe(); showAuth();
+  };
+  diag();
+}
+async function diag() {
+  const d = $("#diag"); if (!d) return;
+  await sync.refreshCounts();
+  const s = sync.state, standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const persisted = (await navigator.storage?.persisted?.()) ? "tak" : "nie";
+  const rows = [["Wersja aplikacji", swVersion], ["Zainstalowana jako aplikacja", standalone ? "tak" : "nie (otwarta w przeglądarce)"],
+    ["Praca offline", navigator.serviceWorker?.controller ? "gotowa" : "niegotowa"], ["Trwały zapis danych", persisted],
+    ["Ostatnia synchronizacja", s.lastOk ? new Date(s.lastOk).toLocaleString("pl-PL") : "jeszcze nie"],
+    ["Do wysłania", s.pending], ["Odrzucone przez serwer", s.failed]];
+  if (s.error) rows.push(["Ostatni błąd", s.error]);
+  d.innerHTML = `<h2>Diagnostyka</h2>${rows.map(([k, x]) => `<div class="kv"><span>${k}</span><b>${esc(x)}</b></div>`).join("")}
+    <button class="btn sec" id="sn">Synchronizuj teraz</button><button class="btn sec" id="up">Sprawdź aktualizację</button>`;
+  $("#sn").onclick = () => { sync.syncNow(); toast("Synchronizuję…"); };
+  $("#up").onclick = async () => { try { await swReg?.update(); toast("Sprawdzone"); } catch (e) { toast("Brak połączenia"); } };
+}
+sync.bus.addEventListener("change", () => { paintChip(); diag(); });
+window.addEventListener("online", paintChip); window.addEventListener("offline", paintChip);
+window.addEventListener("fifty:loggedout", async () => { await db.wipe(); showAuth("in", { t: "Sesja wygasła. Zaloguj się ponownie." }); });
+
+// ---------------------------------------------------------------- start
+(async function boot() {
+  registerSW();
+  try { await db.open(); } catch (e) { $("#app").innerHTML = '<div class="auth"><div class="msg">Nie można otworzyć pamięci aplikacji. Wyłącz tryb prywatny przeglądarki.</div></div>'; return; }
+  try { navigator.storage?.persist?.(); } catch (e) {}
+  if (api.getSession()) { await showMain(); sync.start(); } else showAuth();
+})();
