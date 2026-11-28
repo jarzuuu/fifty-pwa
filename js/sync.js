@@ -32,10 +32,12 @@ export async function list(table) { return (await db.all(table)).filter((r) => !
 
 const SKIP = new Set(["created_at", "updated_at"]);
 function payload(row) { const o = {}; for (const k of Object.keys(row)) if (!SKIP.has(k) && row[k] !== undefined) o[k] = row[k]; return o; }
-const fatal = (e) => e.network || !e.status || e.status >= 500 || e.status === 401 || e.status === 429;
+const denied = (e) => /permission denied|row-level security/i.test(e.raw || e.message || "");
+// bledy "chwilowe lub konfiguracyjne": nie odrzucamy danych, tylko czekamy i probujemy pozniej
+const fatal = (e) => e.network || !e.status || e.status >= 500 || e.status === 401 || e.status === 429 || (e.status === 403 && denied(e));
 
 async function push() {
-  const ob = (await db.all("outbox")).filter((e) => !e.failed);
+  const ob = (await db.all("outbox")).filter((e) => !e.failed || denied({ raw: e.err }));   // odrzucone przez uprawnienia: ponawiamy
   if (!ob.length) return;
   const by = new Map();
   for (const e of ob) { if (!by.has(e.table)) by.set(e.table, new Map()); const m = by.get(e.table); if (!m.has(e.pk)) m.set(e.pk, []); m.get(e.pk).push(e.seq); }

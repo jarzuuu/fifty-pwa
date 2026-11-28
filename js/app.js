@@ -61,7 +61,7 @@ function chipInfo() {
   if (s.syncing) return ["sync", "Synchronizacja…"];
   const off = !navigator.onLine || s.online === false;
   if (off) return ["off", "Offline" + (s.pending ? ` · do wysłania: ${s.pending}` : "")];
-  if (s.pending) return ["wait", `Do wysłania: ${s.pending}`];
+  if (s.pending || s.failed) return [s.error ? "err" : "wait", `Do wysłania: ${s.pending + s.failed}`];
   if (s.error) return ["err", "Błąd synchronizacji"];
   if (s.lastOk) return ["ok", "Zsynchronizowano " + new Date(s.lastOk).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })];
   return ["ok", "Online"];
@@ -152,7 +152,8 @@ async function renderJa(v) {
   };
   $("#lo").onclick = async () => {
     await sync.refreshCounts();
-    if (sync.state.pending && !confirm(`Masz ${sync.state.pending} niewysłanych zmian. Wylogowanie je usunie. Wylogować?`)) return;
+    const n = sync.state.pending + sync.state.failed;
+    if (n && !confirm(`Masz ${n} niewysłanych zmian. Wylogowanie je usunie. Wylogować?`)) return;
     await api.signOut(); await db.wipe(); showAuth();
   };
   diag();
