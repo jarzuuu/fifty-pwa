@@ -4,6 +4,7 @@ import * as db from "./idb.js";
 import * as sync from "./sync.js";
 import * as api from "./api.js";
 import * as xp from "./xp.js";
+import * as macro from "./macro.js";
 
 const DNI = ["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"];
 const SPORT = { run: "Bieganie", treadmill: "Bieżnia", bike: "Rower", bike_ind: "Rower stacjonarny", swim: "Pływanie", tri: "Triathlon", row: "Ergometr wioślarski", walk: "Spacer", gym: "Siłownia", other: "Inny" };
@@ -84,8 +85,8 @@ function rms(ws, ss) {
     out[k] = { rekord_1rm_kg: round1(by[top].e), rekord_seria: by[top].seria, rekord_data: top, ostatnie_sesje: ds.slice(-5).map((d) => ({ data: d, "1rm_kg": round1(by[d].e), seria: by[d].seria })) }; }
   return out;
 }
-export async function buildContext(msg) {
-  const needs = detectNeeds(msg), [ws, ss, goals, dm] = await Promise.all([sync.list("workouts"), sync.list("workout_sets"), sync.list("goals"), sync.list("daily_metrics")]);
+export async function buildContext(msg, opt = {}) {
+  const needs = opt.all ? new Set(["profil", "waga", "rm", "tyg", "zdrowie"]) : detectNeeds(msg), [ws, ss, goals, dm] = await Promise.all([sync.list("workouts"), sync.list("workout_sets"), sync.list("goals"), sync.list("daily_metrics")]);
   const { p, c } = await loadCoach(), t = xp.todayDn(), setsBy = new Map();
   for (const s of ss) { if (!setsBy.has(s.workout_id)) setsBy.set(s.workout_id, []); setsBy.get(s.workout_id).push(s); }
   const ctx = { dzis: { data: xp.iso(t), dzien_tygodnia: DNI[(t + 3) % 7], poczatek_tygodnia: xp.iso(xp.monday(t)) } };
@@ -94,6 +95,8 @@ export async function buildContext(msg) {
     if (g.deadline) { o.termin = g.deadline; o.dni_do_terminu = xp.dn(g.deadline) - t; } return o; });
   const wkNow = ws.filter((w) => xp.dn(w.workout_date) >= xp.monday(t));
   ctx.ten_tydzien = wkNow.map((w) => `${w.workout_date} ${SPORT[w.sport] || w.sport}`);
+  const mac = await activeMacro();
+  if (mac) { ctx.plan = { strategia: mac.nazwa, start: mac.start, koniec: mac.koniec, pozycja_dzis: macro.position(mac, xp.iso(t)) }; if (opt.all) ctx.plan.struktura = macro.forPrompt(mac); }
   ctx.pamiec_dlugoterminowa = c.memory || {};
   if (c.notes) ctx.o_mnie_wg_uzytkownika = c.notes;
   ctx.ostatnie_treningi_14_dni = recent(ws, setsBy, t, 14, needs.has("tyg") ? 14 : 8, 250);
@@ -118,6 +121,30 @@ export function applyMemory(mem, patches) {
 }
 
 // ---- rozmowa
+// aktywna strategia: wiersz plans z data.kind === "macro" i active
+export async function activeMacro() {
+  const rows = (await sync.list("plans")).filter((r) => r.active && r.data && r.data.kind === "macro").sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
+  return rows[0] ? rows[0].data.laid : null;
+}
+export async function callModel(system, userText, schema, temperature = 0.3) {
+  const r = await api.fn("gemini-proxy", { system, contents: [{ role: "user", parts: [{ text: userText }] }], schema, temperature });
+  let j; try { j = JSON.parse(r.text); } catch (e) { throw new Error("Trener zwrócił nieczytelną odpowiedź. Spróbuj jeszcze raz."); }
+  return { j, used: r.used, cap: r.cap };
+}
+export async function genMacro(wishes, startIso) {
+  const { ctx } = await buildContext("", { all: true }), start = macro.mondayOf(startIso);
+  const { j, used, cap } = await callModel(macro.genSystem(ctx, start), "Zaproponuj makrocykl. Życzenia i ograniczenia użytkownika: " + (wishes.trim() || "brak dodatkowych, oprzyj się na celach i pamięci."), macro.SCHEMA);
+  return { laid: macro.layout(j, start), used, cap };
+}
+export async function reviseMacro(base, comment) {
+  const { ctx } = await buildContext("", { all: true });
+  const { j, used, cap } = await callModel(macro.reviseSystem(ctx, base), "Skoryguj plan. Komentarz użytkownika: " + (comment.trim() || "brak, oceń realizację i dostosuj plan do niej."), macro.SCHEMA);
+  return { laid: macro.layout(j, base.start), used, cap };
+}
+export async function saveMacro(laid) {
+  for (const r of await sync.list("plans")) if (r.active && r.data && r.data.kind === "macro") await sync.localSave("plans", { ...r, active: false });
+  return sync.localSave("plans", { name: laid.nazwa, active: true, data: { kind: "macro", laid } });
+}
 export async function getChat() { return (await db.getMeta("coachchat")) || []; }
 export async function clearChat() { await db.setMeta("coachchat", []); }
 export async function ask(userMsg) {
