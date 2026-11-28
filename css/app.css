@@ -39,3 +39,34 @@ nav button.on{color:var(--blue)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:#2C3037;color:var(--text);padding:11px 16px;border-radius:12px;z-index:30;font-size:14px;max-width:90vw}
 .soon{text-align:center;padding:34px 10px;color:var(--mut)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+/* Rejestruj */
+.rjhead{display:flex;align-items:center;justify-content:space-between}.clock{font-size:20px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums}
+.ex{padding:12px}.exh{display:flex;gap:6px;align-items:center}.exn{flex:1;min-width:0;text-align:left;background:#1D2025;border:1px solid var(--line);color:var(--text);border-radius:12px;height:48px;padding:0 12px;font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sq{width:44px;height:48px;border-radius:12px;border:1px solid var(--line);background:#1D2025;color:var(--text);font-size:16px}.sq:disabled{opacity:.3}
+.exm{display:flex;align-items:center;justify-content:space-between;margin:10px 0 4px}.exm label{margin:0}
+.num{display:flex;align-items:center;gap:0;background:#1D2025;border:1px solid var(--line);border-radius:12px;overflow:hidden;height:52px}
+.num button{width:34px;height:100%;border:0;background:#262A30;color:var(--text);font-size:22px;flex:none;padding:0}.num button:active{background:#323842}
+.num input{border:0;background:transparent;height:100%;padding:0;text-align:center;font-size:19px;font-weight:700;min-width:0;border-radius:0}.num input:focus{outline:2px solid var(--blue);outline-offset:-2px}
+.num.rs{width:150px;height:44px}.num.rs input{font-size:17px}
+.sh,.set{display:grid;grid-template-columns:26px 1.3fr 1fr 58px;gap:7px;align-items:center}
+.sh{color:var(--mut);font-size:11px;letter-spacing:.5px;text-align:center;margin:8px 0 4px}
+.set{margin-top:8px}.set .no{text-align:center;font-weight:700;color:var(--mut)}
+.chk{height:52px;border-radius:14px;border:2px solid #3A4048;background:#1D2025;color:transparent;font-size:30px;font-weight:700;padding:0}
+.chk.on{background:var(--blue);border-color:var(--blue);color:#0B1620}
+.set.done .num{opacity:.65}
+.prev{color:var(--mut);font-size:12px;margin:2px 0 0 33px}
+.btn.sm{height:46px;margin-top:12px;font-size:15px}
+.ghost{background:none;border:0;color:var(--mut);font-size:15px;padding:8px}
+.hist small{font-size:13px}
+.bar{position:fixed;left:0;right:0;bottom:calc(60px + env(safe-area-inset-bottom));z-index:6;background:#2A3340;border-top:1px solid var(--blue);display:flex;align-items:center;justify-content:space-between;padding:10px 16px;max-width:560px;margin:0 auto;font-weight:700;font-variant-numeric:tabular-nums}
+.bar[hidden]{display:none}.bar .rs{display:flex;gap:12px;align-items:center}.bar .rest{color:var(--blue)}.bar .rest.end{color:var(--ok)}.bar i{font-style:normal;background:#0B1620;border-radius:8px;padding:5px 10px;font-size:13px}.bar em{font-style:normal;color:var(--mut);font-weight:500}
+body.hasbar main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+.sheet{position:fixed;inset:0;z-index:40;background:rgba(10,12,15,.88);overflow:auto}
+.sin{max-width:560px;margin:0 auto;min-height:100%;background:var(--bg)}
+.sbar{position:sticky;top:0;background:var(--bg);display:flex;gap:8px;align-items:center;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;border-bottom:1px solid var(--line);justify-content:space-between}
+.sbar input{flex:1}
+.sin h3{margin:14px 16px 4px;font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:.6px}
+.pi{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--text);padding:15px 16px;font-size:17px}
+.pi small{color:var(--mut);font-size:12px}.pi.add{color:var(--blue);font-weight:700}
+.rpe{display:flex;gap:6px;flex-wrap:wrap}.rpe button{flex:1;min-width:44px;height:46px;border-radius:12px;border:1px solid var(--line);background:#1D2025;color:var(--text);font-size:16px}.rpe button.on{background:var(--blue);color:#0B1620;border-color:var(--blue);font-weight:700}
