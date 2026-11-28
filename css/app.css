@@ -103,3 +103,4 @@ details.wk summary img{width:24px;height:24px;flex:none}details.wk summary span{
 .tseg{display:grid;grid-template-columns:62px 1fr 1fr;gap:8px;align-items:end;margin-top:10px}.tseg .tl{font-weight:700;padding-bottom:14px}.tseg label{margin-top:0}.tseg .pace{grid-column:2 / 4;font-size:13px;color:var(--blue);text-align:right;min-height:0}
 .tplgo{flex:1;text-align:left;background:none;border:0;color:var(--text);font-size:16px;padding:0}
 .kv.hist .ghost{flex:0 0 auto;font-size:22px;padding:0 10px}
+label.chk{display:flex;gap:10px;align-items:flex-start;margin:12px 0 4px;font-size:14px;line-height:1.35}label.chk input{width:22px;height:22px;flex:0 0 auto;margin:0}
