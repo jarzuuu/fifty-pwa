@@ -1,6 +1,6 @@
 // Service worker: aplikacja dziala bez internetu (pliki z pamieci podrecznej).
 // WAZNE: przy kazdej zmianie ktoregokolwiek pliku zmien VERSION - wtedy telefony pobiora nowa wersje.
-const VERSION = "0.6.0";
+const VERSION = "0.6.1";
 const CACHE = "fifty-" + VERSION;
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./css/app.css",
   "./js/config.js", "./js/idb.js", "./js/api.js", "./js/sync.js", "./js/app.js", "./js/rejestruj.js", "./js/cardio.js", "./js/xp.js", "./js/start.js", "./assets/sport_treadmill.svg", "./assets/sport_bike_ind.svg", "./assets/sport_row.svg", "./assets/sport_tri.svg", "./assets/sport_run.svg", "./assets/sport_bike.svg", "./assets/sport_swim.svg", "./assets/sport_gym.svg", "./assets/sport_other.svg", "./js/exercises.js",
