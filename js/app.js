@@ -4,6 +4,7 @@ import * as sync from "./sync.js";
 import * as rj from "./rejestruj.js";
 import * as start from "./start.js";
 import * as postepy from "./postepy.js";
+import * as trener from "./trener.js";
 import * as importer from "./importer.js";
 
 const $ = (s) => document.querySelector(s);
@@ -157,12 +158,13 @@ async function renderJa(v) {
     <div><label for="by">Rok urodzenia</label><input id="by" inputmode="numeric" value="${val(p.birth_year)}"></div></div>
     <button class="btn">Zapisz</button></form>
   ${await start.motivationHtml()}
+  ${await trener.settingsHtml()}
   ${await importer.cardHtml()}
   <div class="card"><h2>Konto</h2><div class="kv"><span>E-mail</span><b>${esc(api.getSession()?.user?.email)}</b></div>
     <button class="btn sec" id="lo">Wyloguj</button></div>
   <div class="card" id="lk"><h2>Eksperyment</h2><div class="kv"><span>Przerwa na ekranie blokady i pasku powiadomień<br><small class="muted">odtwarza cichy dźwięk, żeby Android pokazał kontrolki; ▶▶ = zaznacz następną serię ✓</small></span><button class="btn sec sm" style="width:auto;margin:0;padding:0 16px" id="lkb">${(await db.getMeta("lockscreen")) ? "Wyłącz" : "Włącz"}</button></div></div>
   <div class="card" id="diag"></div>`;
-  start.bindMotivation(v, () => renderJa(v)); importer.bindCard($("#imp"), toast);
+  start.bindMotivation(v, () => renderJa(v)); trener.bindSettings(v, () => renderJa(v), toast); importer.bindCard($("#imp"), toast);
   $("#lkb").onclick = async () => { const on = !(await db.getMeta("lockscreen")); await db.setMeta("lockscreen", on); rj.setLock(on); renderJa(v); };
   $("#pf").onsubmit = async (ev) => {
     ev.preventDefault();

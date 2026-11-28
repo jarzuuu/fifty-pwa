@@ -5,6 +5,7 @@ import * as api from "./api.js";
 import * as xp from "./xp.js";
 import * as cardio from "./cardio.js";
 import * as edit from "./edit.js";
+import * as trener from "./trener.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2))).replace(".", ",");
@@ -37,8 +38,10 @@ export async function render(view) {
     <div class="muted" style="font-size:13px;margin-top:6px">${res.next ? `Do rangi ${esc(res.next[0])}: ${res.toNext} XP` : "Najwyższa ranga"}</div>
     <div class="kv" style="margin-top:8px"><span>Cel tygodnia</span><b>${res.weekDone}/${res.target} treningów</b></div>
     <div class="kv"><span>XP w tym tygodniu</span><b>${res.xpWeek >= 0 ? "+" : ""}${res.xpWeek}</b></div></div>
+  ${await trener.chatHtml()}
   <div class="card"><h2>Ostatnie treningi</h2><div id="rl"></div></div>
-  <div class="card soon" style="padding:14px">Gotowość, „Na dziś” i wykresy dojdą w kolejnych etapach.</div>`;
+  <div class="card soon" style="padding:14px">Gotowość, „Na dziś” i plany dojdą w kolejnych etapach.</div>`;
+  trener.bindChat(view);
   await drawList(view, ws, ss);
 }
 
