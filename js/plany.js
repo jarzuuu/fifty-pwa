@@ -11,7 +11,7 @@ import { md } from "./trener.js";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const plDate = (iso) => { const [y, m, d] = String(iso).split("-"); return `${d}.${m}.${y}`; };
 const today = () => xp.iso(xp.todayDn());
-let busy = false, note = "", tgt = 0;
+let busy = false, note = "", tgt = 0, sub = "week";
 
 function css() {
   if (document.getElementById("pl-style")) return;
@@ -81,15 +81,16 @@ export async function render(view) {
   const ws = await sync.list("workouts"), mon0 = macro.mondayOf(t), monday = xp.iso(xp.dn(mon0) + 7 * tgt), saved = await coach.activeWeek(monday), wprop = await db.getMeta("weekprop");
   const wp = wprop && wprop.monday === monday ? wprop : null;
   view.innerHTML = `<h1>Plany</h1>
-  <div class="card" id="wk"><h2>Plan tygodnia</h2>
+  <div class="seg" id="subs"><button data-sub="week" class="${sub === "week" ? "on" : ""}">Plan tygodnia${wp ? " •" : ""}</button><button data-sub="strat" class="${sub === "strat" ? "on" : ""}">Strategia${prop ? " •" : ""}</button></div>
+  <div id="sw"${sub === "week" ? "" : " hidden"}><div class="card" id="wk"><h2>Plan tygodnia</h2>
     <div class="seg"><button data-tg="0" class="${tgt === 0 ? "on" : ""}">Ten tydzień</button><button data-tg="1" class="${tgt === 1 ? "on" : ""}">Następny</button></div>
     ${wp ? `<div class="warn" style="margin-top:0"><b>Propozycja do zatwierdzenia.</b> Nic nie jest zapisane, dopóki nie zatwierdzisz.${wp.loss.length ? `<div>Uwaga, nowy plan ma mniej sesji: ${esc(wp.loss.join("; "))}</div>` : ""}</div>${weekHtml(wp, monday, ws, t, "prop")}
       <label for="wc">Chcesz coś poprawić?</label><textarea id="wc" placeholder="np. bez biegu w czwartek, siłownia tylko 2 razy"></textarea>
       <div class="pbtn"><button class="btn" id="wok">Zatwierdź</button><button class="btn sec" id="wrev">Popraw</button><button class="btn sec" id="wno" style="width:90px">Odrzuć</button></div>`
      : saved ? weekHtml(saved, monday, ws, t, "saved") + `<div id="wform" hidden><label for="wc">Co zmienić? (choroba, brak czasu, zmęczenie…)</label><textarea id="wc" placeholder="np. jestem przeziębiony, lżej do końca tygodnia"></textarea><button class="btn" id="wgo">Przelicz tydzień</button></div><div class="pbtn"><button class="btn sec sm" id="wedit">Przelicz / popraw</button><button class="btn sec sm" id="wnew">Nowy plan</button></div>`
      : `<div class="muted" style="font-size:14px">Brak planu na ten tydzień.${act ? "" : " Warto najpierw ułożyć strategię poniżej, ale możesz też od razu poprosić o plan."}</div><div id="wform"><label for="wc">Życzenia i okoliczności (opcjonalnie)</label><textarea id="wc" placeholder="np. 4 treningi, w sobotę wyjazd, boli kolano"></textarea><button class="btn" id="wgo">Wygeneruj plan tygodnia</button></div>`}
-    <div class="tinfo" id="winfo">${esc(note)}</div></div>
-  ${prop ? `<div class="card" id="prop"><h2>Propozycja strategii</h2><div class="muted" style="font-size:13px;margin-bottom:8px">Nic nie jest zapisane, dopóki nie zatwierdzisz.</div>${macroHtml(prop.laid, t)}
+    <div class="tinfo" id="winfo">${esc(note)}</div></div></div>
+  <div id="ss"${sub === "strat" ? "" : " hidden"}>${prop ? `<div class="card" id="prop"><h2>Propozycja strategii</h2><div class="muted" style="font-size:13px;margin-bottom:8px">Nic nie jest zapisane, dopóki nie zatwierdzisz.</div>${macroHtml(prop.laid, t)}
      <label for="pc">Chcesz coś poprawić?</label><textarea id="pc" placeholder="np. mniej biegania w tygodniu, start w maju zamiast czerwca"></textarea>
      <div class="pbtn"><button class="btn" id="pok">Zatwierdź</button><button class="btn sec" id="prev">Popraw</button><button class="btn sec" id="pno" style="width:90px">Odrzuć</button></div></div>` : ""}
   <div class="card" id="strat"><h2>Strategia${act ? ": " + esc(act.nazwa) : ""}</h2>
@@ -98,8 +99,9 @@ export async function render(view) {
       <label for="ps">Start planu (poniedziałek)</label><input id="ps" type="date" value="${macro.mondayOf(t)}"><button class="btn" id="pgo">Wygeneruj propozycję</button></div>
     <div id="rform" hidden><label for="rc">Co zmienić w strategii?</label><textarea id="rc" placeholder="np. cel 5 km przesuń na wrzesień, choroba w zeszłym tygodniu"></textarea><button class="btn" id="rgo">Skoryguj propozycję</button></div>
     <div class="pbtn"><button class="btn sec sm" id="gnew">${act ? "Nowa strategia" : "Zaproponuj strategię"}</button>${act ? '<button class="btn sec sm" id="grev">Popraw</button>' : ""}</div>
-    <div class="tinfo" id="pinfo">${esc(note)}</div></div>
+    <div class="tinfo" id="pinfo">${esc(note)}</div></div></div>
 `;
+  view.querySelectorAll("[data-sub]").forEach((b) => (b.onclick = () => { sub = b.dataset.sub; view.querySelector("#sw").hidden = sub !== "week"; view.querySelector("#ss").hidden = sub !== "strat"; view.querySelectorAll("[data-sub]").forEach((x) => x.classList.toggle("on", x.dataset.sub === sub)); }));
   bind(view, act, prop);
   bindWeek(view, { monday, saved, wp, mon0 });
 }
