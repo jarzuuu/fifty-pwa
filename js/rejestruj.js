@@ -1,0 +1,249 @@
+// Rejestruj: trening silowy offline (serie, ✓, przerwa, POPPRZEDNIO). Stan aktywnego treningu jest na biezaco zapisywany w telefonie.
+import * as db from "./idb.js";
+import * as sync from "./sync.js";
+import { LIBRARY } from "./exercises.js";
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = (s) => String(s || "").toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/[̀-ͯ]/g, "");
+const parse = (v) => { v = String(v ?? "").replace(",", ".").trim(); const n = Number(v); return v === "" || !Number.isFinite(n) ? 0 : n; };
+const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2))).replace(".", ",");
+const mmss = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return (h ? h + ":" + String(m).padStart(2, "0") : String(m).padStart(2, "0")) + ":" + String(s % 60).padStart(2, "0"); };
+const localDate = (ms) => { const d = new Date(ms); return new Date(ms - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const plDate = (iso) => { const [y, m, d] = String(iso).split("-"); return `${d}.${m}.${y}`; };
+
+let A = null;                 // aktywny trening: {id, startedAt, ex:[{name, rest, sets:[{w,r,done}]}], restEnd, restTotal, restFired}
+let prev = null;              // Map nazwa -> {date, sets:[{w,r}]}
+let rests = {};               // ostatnio uzyta przerwa na cwiczenie
+let goTab = () => {}, rootEl = null, saveT = null, actx = null, beeps = [];
+
+// ------------------------------------------------------------------ stan
+function persist() { clearTimeout(saveT); saveT = setTimeout(() => db.setMeta("active", A), 150); }
+async function loadState() { A = (await db.getMeta("active")) || null; rests = (await db.getMeta("rests")) || {}; }
+async function buildPrev() {
+  const [ws, ss] = await Promise.all([sync.list("workouts"), sync.list("workout_sets")]);
+  const wd = new Map(ws.filter((w) => w.sport === "gym").map((w) => [w.id, w]));
+  const best = new Map();                                  // cwiczenie -> najnowszy trening z tym cwiczeniem
+  for (const s of ss) {
+    const w = wd.get(s.workout_id); if (!w) continue;
+    const key = (w.started_at || w.workout_date) + "|" + w.id;
+    let b = best.get(s.exercise); if (!b || key > b.key) { b = { key, date: w.workout_date, sets: [] }; best.set(s.exercise, b); }
+    if (b.key === key) b.sets.push({ n: s.set_no, w: Number(s.weight_kg) || 0, r: Number(s.reps) || 0 });
+  }
+  prev = new Map(); for (const [k, b] of best) prev.set(k, { date: b.date, sets: b.sets.sort((x, y) => x.n - y.n) });
+}
+function defaultSets(name) {
+  const p = prev && prev.get(name);
+  if (p && p.sets.length) return p.sets.map((s) => ({ w: s.w, r: s.r, done: false }));
+  return [0, 1, 2].map(() => ({ w: 0, r: 8, done: false }));
+}
+const newEx = (name) => ({ name, rest: rests[name] || 90, sets: defaultSets(name) });
+
+// ------------------------------------------------------------------ dzwiek i przerwa
+function audio() {
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch (e) {}
+  return actx;
+}
+function scheduleBeeps(sec) {
+  const c = audio(); if (!c) return; cancelBeeps();
+  for (let i = 0; i < 3; i++) {
+    const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + sec + i * 0.28;
+    o.frequency.value = 880; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.22); beeps.push(o);
+  }
+}
+function cancelBeeps() { for (const o of beeps) { try { o.stop(); } catch (e) {} } beeps = []; }
+function startRest(sec) {
+  if (!A || !(sec > 0)) return;
+  A.restEnd = Date.now() + sec * 1000; A.restTotal = sec; A.restFired = false; scheduleBeeps(sec); persist(); tick();
+}
+function skipRest() { if (!A) return; A.restEnd = null; cancelBeeps(); persist(); tick(); }
+
+// ------------------------------------------------------------------ pasek na dole (widoczny na kazdej zakladce)
+export function mountBar(go) {
+  goTab = go;
+  const b = $("#bar"); if (b) b.onclick = (e) => { if (e.target.closest("[data-skip]")) { skipRest(); return; } goTab("rejestruj"); };
+  tick();
+}
+function tick() {
+  const bar = $("#bar"); if (!bar) return;
+  if (!A) { bar.hidden = true; document.body.classList.remove("hasbar"); return; }
+  const now = Date.now(); let rest = "";
+  if (A.restEnd) {
+    const left = (A.restEnd - now) / 1000;
+    if (left > 0) rest = `<b class="rest">Przerwa ${mmss(Math.ceil(left))}</b><i data-skip>Pomiń</i>`;
+    else {
+      if (!A.restFired) { A.restFired = true; try { navigator.vibrate && navigator.vibrate([250, 120, 250, 120, 250]); } catch (e) {} persist(); }
+      if (now - A.restEnd < 6000) rest = `<b class="rest end">Koniec przerwy</b>`; else { A.restEnd = null; persist(); }
+    }
+  }
+  bar.hidden = false; document.body.classList.add("hasbar");
+  bar.innerHTML = `<span>⏱ ${mmss((now - A.startedAt) / 1000)}</span><span class="rs">${rest || '<em>Trening trwa</em>'}</span>`;
+  const el = $("#elapsed"); if (el) el.textContent = mmss((now - A.startedAt) / 1000);
+}
+setInterval(tick, 500);
+export async function init(go) { goTab = go; await loadState(); tick(); }
+
+// ------------------------------------------------------------------ ekran Rejestruj
+export async function render(view) {
+  if (!prev) await buildPrev();
+  view.innerHTML = '<div id="rj"></div>'; rootEl = $("#rj", view);
+  rootEl.onclick = onClick; rootEl.oninput = onInput; rootEl.onchange = onInput;
+  A ? drawActive() : await drawStart();
+}
+
+async function drawStart() {
+  const ws = (await sync.list("workouts")).filter((w) => w.sport === "gym").sort((a, b) => ((b.started_at || b.workout_date) > (a.started_at || a.workout_date) ? 1 : -1));
+  const ss = await sync.list("workout_sets");
+  const cnt = new Map(); for (const s of ss) { const c = cnt.get(s.workout_id) || { sets: 0, ex: new Set() }; c.sets++; c.ex.add(s.exercise); cnt.set(s.workout_id, c); }
+  const last = ws[0];
+  rootEl.innerHTML = `<h1>Rejestruj</h1>
+    <div class="card"><h2>Siłownia</h2>
+      <button class="btn" data-a="new">Zacznij pusty trening</button>
+      ${last ? `<button class="btn sec" data-a="repeat">Powtórz ostatni (${plDate(last.workout_date)})</button>` : ""}
+    </div>
+    <div class="card soon" style="padding:14px">Bieg, rower i pływanie dojdą w następnym etapie. Ulubione i plany z AI później.</div>
+    <div class="card"><h2>Ostatnie treningi</h2>${ws.length ? ws.slice(0, 12).map((w) => { const c = cnt.get(w.id) || { sets: 0, ex: new Set() };
+      return `<div class="kv hist"><span><b>${plDate(w.workout_date)}</b><br><small class="muted">${c.ex.size} ćw. · ${c.sets} serii${w.duration_min ? " · " + Math.round(w.duration_min) + " min" : ""}${w.rpe ? " · RPE " + w.rpe : ""}</small></span><button class="ghost" data-a="delw" data-id="${w.id}" aria-label="Usuń">🗑</button></div>`; }).join("") : '<div class="muted">Jeszcze nic. Zacznij pierwszy trening.</div>'}</div>`;
+}
+
+function setRow(si, s, p) {
+  const pv = p && p.sets[si];
+  return `<div class="set${s.done ? " done" : ""}" data-s="${si}"><div class="no">${si + 1}</div>
+    <div class="num"><button data-a="wm" aria-label="mniej kg">−</button><input class="w" inputmode="decimal" value="${s.w ? fmtN(s.w) : ""}" placeholder="0"><button data-a="wp" aria-label="więcej kg">＋</button></div>
+    <div class="num"><button data-a="rm" aria-label="mniej powt.">−</button><input class="r" inputmode="numeric" value="${s.r || ""}" placeholder="0"><button data-a="rp" aria-label="więcej powt.">＋</button></div>
+    <button class="chk${s.done ? " on" : ""}" data-a="chk" aria-label="Seria zrobiona">✓</button></div>
+    ${pv ? `<div class="prev" data-a="fill">Poprzednio: ${fmtN(pv.w)} kg × ${pv.r}</div>` : ""}`;
+}
+function drawActive() {
+  rootEl.innerHTML = `<div class="rjhead"><h1>Trening</h1><span class="clock" id="elapsed">00:00</span></div>
+    ${A.ex.map((e, i) => { const p = prev && prev.get(e.name);
+      return `<section class="card ex" data-i="${i}"><div class="exh"><button class="exn" data-a="swap">${esc(e.name)} <small>▾</small></button>
+        <button class="sq" data-a="up" ${i === 0 ? "disabled" : ""}>▲</button><button class="sq" data-a="dn" ${i === A.ex.length - 1 ? "disabled" : ""}>▼</button><button class="sq" data-a="rmex">✕</button></div>
+        <div class="exm"><label>Przerwa (s)</label><div class="num rs"><button data-a="restm">−</button><input class="rest" inputmode="numeric" value="${e.rest}"><button data-a="restp">＋</button></div></div>
+        <div class="sh"><span>#</span><span>KG</span><span>POWT.</span><span>✓</span></div>
+        ${e.sets.map((s, si) => setRow(si, s, p)).join("")}
+        <div class="row" style="gap:10px"><button class="btn sec sm" data-a="addset">＋ Seria</button><button class="btn sec sm" data-a="delset">− Seria</button></div></section>`; }).join("")}
+    <button class="btn sec" data-a="addex">＋ Dodaj ćwiczenie</button>
+    <button class="btn" data-a="finish">Zakończ trening</button>
+    <button class="btn sec" data-a="discard" style="margin-bottom:10px">Odrzuć trening</button>`;
+  tick();
+}
+
+// ------------------------------------------------------------------ zdarzenia
+function onInput(ev) {
+  const t = ev.target; if (!A || !t.matches("input")) return;
+  const exEl = t.closest(".ex"); if (!exEl) return; const e = A.ex[+exEl.dataset.i];
+  if (t.classList.contains("rest")) { e.rest = Math.max(0, Math.round(parse(t.value))); rests[e.name] = e.rest; db.setMeta("rests", rests); }
+  else { const s = e.sets[+t.closest(".set").dataset.s]; if (t.classList.contains("w")) s.w = parse(t.value); else s.r = Math.round(parse(t.value)); }
+  persist();
+}
+async function onClick(ev) {
+  const b = ev.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
+  if (a === "new") { A = { id: crypto.randomUUID(), startedAt: Date.now(), ex: [] }; persist(); drawActive(); return openPicker((n) => { A.ex.push(newEx(n)); persist(); drawActive(); }); }
+  if (a === "repeat") return repeatLast();
+  if (a === "delw") return delWorkout(b.dataset.id);
+  if (!A) return;
+  if (a === "addex") return openPicker((n) => { A.ex.push(newEx(n)); persist(); drawActive(); scrollTo(0, document.body.scrollHeight); });
+  if (a === "finish") return openFinish();
+  if (a === "discard") { if (confirm("Odrzucić cały trening? Nic nie zostanie zapisane.")) { A = null; cancelBeeps(); await db.setMeta("active", null); tick(); drawStart(); } return; }
+  const exEl = b.closest(".ex"); if (!exEl) return; const i = +exEl.dataset.i, e = A.ex[i];
+  const setEl = b.closest(".set"), si = setEl ? +setEl.dataset.s : -1, s = e.sets[si];
+  const bump = (cls, d, step) => { const inp = $("." + cls, setEl); s[cls] = Math.max(0, +((s[cls] || 0) + d * step).toFixed(2)); inp.value = s[cls] ? fmtN(s[cls]) : ""; persist(); };
+  switch (a) {
+    case "wm": return bump("w", -1, 2.5);
+    case "wp": return bump("w", 1, 2.5);
+    case "rm": return bump("r", -1, 1);
+    case "rp": return bump("r", 1, 1);
+    case "chk": s.done = !s.done; setEl.classList.toggle("done", s.done); b.classList.toggle("on", s.done); persist(); if (s.done) { audio(); startRest(e.rest); } return;
+    case "fill": { const pv = prev.get(e.name).sets[+b.previousElementSibling.dataset.s]; if (pv) { s_fill(b.previousElementSibling, e, pv); } return; }
+    case "addset": { const l = e.sets[e.sets.length - 1] || { w: 0, r: 8 }; e.sets.push({ w: l.w, r: l.r, done: false }); persist(); return drawActive(); }
+    case "delset": if (e.sets.length > 1) { e.sets.pop(); persist(); drawActive(); } return;
+    case "up": case "dn": { const j = i + (a === "up" ? -1 : 1); if (j < 0 || j >= A.ex.length) return; [A.ex[i], A.ex[j]] = [A.ex[j], A.ex[i]]; persist(); return drawActive(); }
+    case "rmex": if (confirm(`Usunąć ćwiczenie „${e.name}” z treningu?`)) { A.ex.splice(i, 1); persist(); drawActive(); } return;
+    case "swap": return openPicker((n) => { A.ex[i] = newEx(n); persist(); drawActive(); });
+    case "restm": case "restp": { e.rest = Math.max(0, e.rest + (a === "restp" ? 15 : -15)); rests[e.name] = e.rest; db.setMeta("rests", rests); $(".rest", exEl).value = e.rest; persist(); return; }
+  }
+}
+function s_fill(setEl, e, pv) {
+  const s = e.sets[+setEl.dataset.s]; s.w = pv.w; s.r = pv.r;
+  $(".w", setEl).value = pv.w ? fmtN(pv.w) : ""; $(".r", setEl).value = pv.r || ""; persist();
+}
+async function repeatLast() {
+  const ws = (await sync.list("workouts")).filter((w) => w.sport === "gym").sort((a, b) => ((b.started_at || b.workout_date) > (a.started_at || a.workout_date) ? 1 : -1));
+  if (!ws[0]) return;
+  const ss = (await sync.list("workout_sets")).filter((s) => s.workout_id === ws[0].id).sort((a, b) => a.ex_order - b.ex_order || a.set_no - b.set_no);
+  const exs = []; const idx = new Map();
+  for (const s of ss) { if (!idx.has(s.exercise)) { idx.set(s.exercise, exs.length); exs.push({ name: s.exercise, rest: rests[s.exercise] || 90, sets: [] }); } exs[idx.get(s.exercise)].sets.push({ w: Number(s.weight_kg) || 0, r: Number(s.reps) || 0, done: false }); }
+  A = { id: crypto.randomUUID(), startedAt: Date.now(), ex: exs }; persist(); drawActive();
+}
+async function delWorkout(id) {
+  if (!confirm("Usunąć ten trening?")) return;
+  for (const s of await sync.list("workout_sets")) if (s.workout_id === id) await sync.localDelete("workout_sets", s.id);
+  await sync.localDelete("workouts", id); prev = null; await buildPrev(); drawStart();
+}
+
+// ------------------------------------------------------------------ wybor cwiczenia
+async function openPicker(onPick) {
+  const custom = (await sync.list("exercises")).filter((x) => x.user_id).map((x) => ({ n: x.name, g: x.muscle_group || "Własne", a: x.aliases || [] }));
+  const lib = [...LIBRARY, ...custom.filter((c) => !LIBRARY.some((l) => norm(l.n) === norm(c.n)))];
+  const recent = [...(prev || new Map()).entries()].sort((a, b) => (b[1].date > a[1].date ? 1 : -1)).slice(0, 8).map((x) => x[0]);
+  const sh = document.createElement("div"); sh.className = "sheet";
+  sh.innerHTML = `<div class="sin"><div class="sbar"><input id="sq" placeholder="Szukaj ćwiczenia…" autocomplete="off"><button class="ghost" id="sx">Zamknij</button></div><div id="sl"></div></div>`;
+  document.body.appendChild(sh);
+  const close = () => sh.remove();
+  const draw = () => {
+    const q = norm($("#sq", sh).value).trim(), toks = q.split(/\s+/).filter(Boolean); let h = "";
+    const item = (n, g) => `<button class="pi" data-n="${esc(n)}">${esc(n)}<small>${esc(g || "")}</small></button>`;
+    if (!toks.length) {
+      if (recent.length) h += `<h3>Ostatnio</h3>` + recent.map((n) => item(n, "")).join("");
+      const groups = [...new Set(lib.map((x) => x.g))]; for (const g of groups) h += `<h3>${esc(g)}</h3>` + lib.filter((x) => x.g === g).map((x) => item(x.n, "")).join("");
+    } else {
+      const hit = lib.filter((x) => { const hay = norm(x.n + " " + (x.a || []).join(" ")); return toks.every((t) => hay.includes(t)); });
+      h += hit.slice(0, 40).map((x) => item(x.n, x.g)).join("");
+      const typed = $("#sq", sh).value.trim();
+      if (typed && !lib.some((x) => norm(x.n) === q)) h += `<button class="pi add" data-new="${esc(typed)}">＋ Dodaj własne: „${esc(typed)}”</button>`;
+    }
+    $("#sl", sh).innerHTML = h || '<div class="muted" style="padding:20px">Brak wyników</div>';
+  };
+  sh.addEventListener("click", async (ev) => {
+    if (ev.target.closest("#sx")) return close();
+    const p = ev.target.closest(".pi"); if (!p) return;
+    if (p.dataset.new) { const name = p.dataset.new.trim(); await sync.localSave("exercises", { name, muscle_group: "Własne", aliases: [] }); close(); return onPick(name); }
+    close(); onPick(p.dataset.n);
+  });
+  $("#sq", sh).oninput = draw; draw(); setTimeout(() => $("#sq", sh).focus(), 50);
+}
+
+// ------------------------------------------------------------------ zakonczenie
+function openFinish() {
+  const done = A.ex.map((e) => ({ name: e.name, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length);
+  const nSets = done.reduce((n, e) => n + e.sets.length, 0), vol = done.reduce((n, e) => n + e.sets.reduce((m, s) => m + s.w * s.r, 0), 0);
+  const sh = document.createElement("div"); sh.className = "sheet";
+  sh.innerHTML = `<div class="sin"><div class="sbar"><b style="font-size:18px">Zakończ trening</b><button class="ghost" id="fx">Wróć</button></div><div style="padding:6px 16px 30px">
+    ${nSets ? `<div class="card"><div class="kv"><span>Ćwiczeń</span><b>${done.length}</b></div><div class="kv"><span>Serii wykonanych</span><b>${nSets}</b></div><div class="kv"><span>Tonaż</span><b>${fmtN(Math.round(vol))} kg</b></div><div class="kv"><span>Czas</span><b>${mmss((Date.now() - A.startedAt) / 1000)}</b></div></div>
+    <label>RPE (opcjonalnie)</label><div class="rpe">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button data-rpe="${n}">${n}</button>`).join("")}</div>
+    <label for="fn">Notatka (opcjonalnie)</label><input id="fn" placeholder="Jak poszło?"><button class="btn" id="fs">Zapisz trening</button>`
+    : `<div class="card soon">Żadna seria nie jest zaznaczona ✓. Zapisują się tylko wykonane serie.</div>`}
+    </div></div>`;
+  document.body.appendChild(sh);
+  let rpe = null;
+  sh.addEventListener("click", async (ev) => {
+    if (ev.target.closest("#fx")) return sh.remove();
+    const r = ev.target.closest("[data-rpe]"); if (r) { rpe = rpe === +r.dataset.rpe ? null : +r.dataset.rpe; sh.querySelectorAll("[data-rpe]").forEach((x) => x.classList.toggle("on", +x.dataset.rpe === rpe)); return; }
+    if (ev.target.closest("#fs")) {
+      ev.target.disabled = true;
+      const id = A.id, ended = Date.now();
+      await sync.localSave("workouts", { id, workout_date: localDate(A.startedAt), started_at: new Date(A.startedAt).toISOString(), sport: "gym",
+        duration_min: +(((ended - A.startedAt) / 60000)).toFixed(1), rpe, notes: $("#fn", sh).value.trim() || null, source: "app" });
+      let order = 0;
+      for (const e of A.ex) { const ds = e.sets.filter((s) => s.done); if (!ds.length) continue;
+        let n = 0; for (const s of ds) await sync.localSave("workout_sets", { workout_id: id, exercise: e.name, ex_order: order, set_no: ++n, weight_kg: s.w, reps: s.r });
+        order++; }
+      cancelBeeps(); A = null; await db.setMeta("active", null); prev = null; sh.remove(); tick();
+      const v = document.getElementById("view"); if (v) await render(v);
+      const t = document.createElement("div"); t.className = "toast"; t.textContent = "Trening zapisany"; document.body.appendChild(t); setTimeout(() => t.remove(), 2600);
+    }
+  });
+}
+export const active = () => A;

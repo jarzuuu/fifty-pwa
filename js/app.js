@@ -1,6 +1,7 @@
 import * as api from "./api.js";
 import * as db from "./idb.js";
 import * as sync from "./sync.js";
+import * as rj from "./rejestruj.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -108,9 +109,10 @@ async function afterLogin() {
 async function showMain() {
   $("#app").innerHTML = `<div class="top"><img src="assets/napis.svg" alt="Fifty"><div id="chip" class="chip"><i></i></div></div>
     <main id="view"></main>
+    <div id="bar" class="bar" hidden></div>
     <nav><div class="in">${TABS.map(([k, n]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}"><svg viewBox="0 0 24 24">${I[k]}</svg>${n}</button>`).join("")}</div></nav>`;
   document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => go(b.dataset.t)));
-  paintChip(); await renderTab();
+  paintChip(); await rj.init(go); rj.mountBar(go); await renderTab();
 }
 async function go(t) {
   tab = t; history.replaceState(null, "", "#" + t);
@@ -120,6 +122,7 @@ async function go(t) {
 async function renderTab() {
   const v = $("#view"); if (!v) return;
   if (tab === "ja") return renderJa(v);
+  if (tab === "rejestruj") return rj.render(v);
   const soon = { start: ["Start", "Tu pojawi się seria tygodni, ostatnie treningi i „Na dziś”. (etap 5)"],
     plany: ["Plany", "Plan tygodnia, strategia i Trener AI. (etap 8)"],
     rejestruj: ["Rejestruj", "Siłownia, bieg, rower, pływanie: także bez internetu. (etapy 3–4)"],
