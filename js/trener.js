@@ -8,6 +8,12 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const SPORTS = [["", "dowolny"], ["run", "Bieg"], ["bike", "Rower"], ["swim", "Pływanie"], ["tri", "Triathlon"], ["gym", "Siłownia"]];
 const plDate = (iso) => { const [y, m, d] = String(iso).split("-"); return `${d}.${m}.${y}`; };
 let busy = false, lastInfo = "";
+// gotowe cele (jak w Streamlit): [etykieta, sport, tytul lub specyfikacja, tygodni do terminu]
+const PRESETS = [["Pierwszy 5 km (bez zatrzymywania)", "run", "Ukończyć 5 km bez marszu", 8], ["Pierwsze 10 km", "run", "Ukończyć 10 km", 12], ["Pierwszy półmaraton", "run", "Ukończyć półmaraton w komfortowym tempie", 18], ["Pierwszy maraton", "run", "Ukończyć maraton", 24],
+  ["Pierwszy triathlon (sprint / 1/8 IM)", "tri", "Ukończyć triathlon bez kryzysu", 16], ["Wyciskanie = 1,0 × masa ciała", "gym", ["Wyciskanie leżąc", 1.0], 24], ["Przysiad = 1,5 × masa ciała", "gym", ["Przysiad", 1.5], 32], ["Martwy ciąg = 2,0 × masa ciała", "gym", ["Martwy ciąg", 2.0], 40], ["Redukcja o 5% masy ciała", "", ["cut", 0.05], 12]];
+const goalText = (spec, kg) => { if (typeof spec === "string") return spec; const [k, v] = spec; if (k === "cut") return kg ? `Zejść do ${(Math.round(kg * (1 - v) * 10) / 10).toString().replace(".", ",")} kg (−${Math.round(v * 100)}% masy ciała)` : `Redukcja o ${Math.round(v * 100)}% masy ciała`; return kg ? `${k} ${String(Math.round((v * kg) / 2.5) * 2.5).replace(".", ",")} kg` : `${k} ${String(v).replace(".", ",")} × masa ciała`; };
+const latestKg = async () => { const dm = (await sync.list("daily_metrics")).filter((r) => r.weight_kg != null).sort((a, b) => (a.day < b.day ? 1 : -1)); if (dm[0]) return +dm[0].weight_kg; const p = await db.get("profiles", api.userId()); return p && +p.weight_kg || null; };
+const addWeeks = (w) => { const d = new Date(Date.now() + w * 7 * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 export function md(t) {
   const lines = esc(t).split("\n"); let out = "", ul = false;
@@ -68,6 +74,8 @@ export async function settingsHtml() {
     <div style="font-weight:600;margin-bottom:4px">Cele</div>
     ${goals.length ? goals.map((g) => `<div class="gl"><div class="row" style="align-items:center;gap:8px"><div style="flex:1"><b><span class="pri">${esc(g.priority || "B")}</span>${esc(g.title)}</b><small>${[g.sport ? (SPORTS.find((s) => s[0] === g.sport) || [0, g.sport])[1] : "", g.deadline ? "do " + plDate(g.deadline) : "", g.current_state ? "teraz: " + g.current_state : ""].filter(Boolean).map(esc).join(" · ")}</small></div>
       <button class="btn sec sm" style="width:auto;margin:0;padding:0 14px" data-gdone="${g.id}">Zrobione</button><button class="btn sec sm" style="width:auto;margin:0;padding:0 14px" data-gdel="${g.id}">✕</button></div></div>`).join("") : '<div class="muted" style="font-size:14px">Brak celów. Dodaj pierwszy, trener będzie się do nich odnosił.</div>'}
+    <details class="ph" id="gpre"><summary><span style="color:var(--blue)">⚡ Gotowe cele (jedno kliknięcie)</span></summary><div class="pb"><label for="gps">Wybierz cel</label><select id="gps">${PRESETS.map((x, i) => `<option value="${i}">${esc(x[0])}</option>`).join("")}</select>
+      <label for="gpd">Termin</label><input id="gpd" type="date" value="${addWeeks(PRESETS[0][3])}"><div class="muted" id="gpt" style="font-size:14px;margin:8px 0"></div><button class="btn sec sm" id="gpa">Dodaj do moich celów</button></div></details>
     <div id="gform" hidden style="margin-top:10px"><label for="gt">Cel (np. 5 km poniżej 22:00)</label><input id="gt">
       <div class="row"><div><label for="gs">Sport</label><select id="gs">${SPORTS.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></div><div><label for="gp">Priorytet</label><select id="gp"><option>A</option><option selected>B</option><option>C</option></select></div></div>
       <label for="gd">Termin</label><input id="gd" type="date"><label for="gc">Stan obecny (np. PB 22:45)</label><input id="gc">
@@ -82,6 +90,12 @@ export async function settingsHtml() {
 }
 export function bindSettings(root, redraw, toast) {
   const el = root.querySelector("#tset"); if (!el) return;
+  const gps = el.querySelector("#gps"), gpt = el.querySelector("#gpt"); let kg = null;
+  const prev = () => { const x = PRESETS[+gps.value]; gpt.textContent = `Zapiszę: ${goalText(x[2], kg)} (priorytet B). Po dodaniu możesz zmienić priorytet i stan obecny.`; };
+  latestKg().then((v) => { kg = v; prev(); }); gps.onchange = () => { el.querySelector("#gpd").value = addWeeks(PRESETS[+gps.value][3]); prev(); };
+  el.querySelector("#gpa").onclick = async () => { const x = PRESETS[+gps.value], title = goalText(x[2], kg);
+    if ((await sync.list("goals")).some((g) => g.status !== "done" && g.title === title)) { toast("Taki cel już masz"); return; }
+    await sync.localSave("goals", { title, sport: x[1] || null, priority: "B", deadline: el.querySelector("#gpd").value || null, current_state: null, status: "active" }); toast("Cel dodany"); redraw(); };
   el.querySelector("#gadd").onclick = () => { el.querySelector("#gform").hidden = false; el.querySelector("#gadd").hidden = true; el.querySelector("#gt").focus(); };
   el.querySelector("#gsave").onclick = async () => {
     const t = el.querySelector("#gt").value.trim(); if (!t) { toast("Wpisz cel"); return; }
