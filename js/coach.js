@@ -103,7 +103,7 @@ export async function buildContext(msg, opt = {}) {
   ctx.ostatnie_treningi_14_dni = recent(ws, setsBy, t, 14, needs.has("tyg") ? 14 : 8, 250);
   if (needs.has("tyg")) { ctx.podsumowania_tygodni_8 = weekly(ws, t, 8); }
   else ctx.podsumowania_tygodni_4 = weekly(ws, t, 4);
-  if (needs.has("profil")) { const pr = {}; if (p.birth_year) pr.wiek = new Date().getFullYear() - p.birth_year; if (p.height_cm) pr.wzrost_cm = +p.height_cm; if (p.hr_max) pr.hr_max = +p.hr_max; ctx.profil = pr; }
+  if (needs.has("profil")) { const pr = {}; if (p.birth_year) pr.wiek = new Date().getFullYear() - p.birth_year; if (p.height_cm) pr.wzrost_cm = +p.height_cm; if (p.hr_max) pr.hr_max = +p.hr_max; const bd = (p.settings && p.settings.body) || {}; if (bd.bf) pr.tkanka_tluszczowa_pct = +bd.bf; if (bd.lthr) pr.lthr = +bd.lthr; if (bd.thr_pace) pr.tempo_progowe = bd.thr_pace; if (bd.vo2max) pr.vo2max = +bd.vo2max; if (bd.sex) pr.plec = bd.sex === "K" ? "kobieta" : "mężczyzna"; ctx.profil = pr; }
   if (needs.has("waga") && p.weight_kg) ctx.waga_kg = +p.weight_kg;
   if (needs.has("rm")) ctx.rekordy_silowe_1rm = rms(ws, ss);
   if (needs.has("zdrowie")) ctx.ostatnie_wskazniki = dm.filter((d) => xp.dn(d.day) >= t - 7).sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, 7).map((d) => ({ dzien: d.day, tetno_spoczynkowe: d.resting_hr, hrv: d.hrv, sen_min: d.sleep_min }));

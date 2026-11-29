@@ -42,6 +42,7 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.ch .bar,.ch .ln,.ch .ln2,.ch .pt,.ch .sc,.ch .area{animation:none}.ch .ln,.ch .ln2{stroke-dashoffset:0}.ch .area{opacity:.12}}`;
 function ensureCss() { if (document.getElementById("pstyle")) return; const s = document.createElement("style"); s.id = "pstyle"; s.textContent = CSS; document.head.appendChild(s); }
 
+export { lineChart, barChart, bindCharts, ensureCss };
 const S = { tab: "wyk", sport: "all", per: 12, met: "dyst", lift: null, perfSport: "run", perfView: "ef", recEx: null };
 const PERIODS = [[8, "8 tyg."], [12, "12 tyg."], [26, "6 mies."], [52, "Rok"], [0, "Całość"]];
 const COLORS = ["#4FA8E3", "#2A7FC1", "#EAF5FC", "#7FD1C7", "#E3A84F", "#A58FE0", "#E37FA0", "#8A9099"];

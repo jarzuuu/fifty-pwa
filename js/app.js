@@ -6,6 +6,8 @@ import * as start from "./start.js";
 import * as postepy from "./postepy.js";
 import * as trener from "./trener.js";
 import * as plany from "./plany.js";
+import * as wyd from "./wydolnosc.js";
+import * as zdr from "./zdrowie.js";
 import * as importer from "./importer.js";
 
 const $ = (s) => document.querySelector(s);
@@ -148,30 +150,43 @@ async function renderTab() {
 }
 
 // ---------------------------------------------------------------- Ja
+const LK_HTML = `<h2>Eksperyment</h2><div class="kv"><span>Przerwa na ekranie blokady i pasku powiadomień<br><small class="muted">odtwarza cichy dźwięk, żeby Android pokazał kontrolki; ▶▶ = zaznacz następną serię ✓</small></span><button class="btn sec sm" style="width:auto;margin:0;padding:0 16px" id="lkb">${(await db.getMeta("lockscreen")) ? "Wyłącz" : "Włącz"}</button></div>`;
+let jaSub = "profil";
+const JA_TABS = [["profil", "Profil"], ["wyd", "Wydolność"], ["zdr", "Zdrowie"], ["tren", "Trener"], ["konto", "Konto"]];
 async function renderJa(v) {
-  const uid = api.userId(), p = (await db.get("profiles", uid)) || {};
+  const uid = api.userId(), p = (await db.get("profiles", uid)) || {}, bd = wyd.bodyOf(p);
   const val = (x) => esc(x ?? "");
-  v.innerHTML = `<h1>Ja</h1>
-  <form class="card" id="pf"><h2>Profil</h2>
+  const pane = (k, html) => `<div id="j_${k}"${jaSub === k ? "" : " hidden"}>${html}</div>`;
+  v.innerHTML = `<h1>Ja</h1><div class="seg scroll" id="jsub">${JA_TABS.map(([k, n]) => `<button data-k="${k}" class="${jaSub === k ? "on" : ""}">${n}</button>`).join("")}</div>
+  ${pane("profil", `<form class="card" id="pf"><h2>Profil</h2>
     <label for="dn">Imię / nick</label><input id="dn" value="${val(p.display_name)}" autocomplete="nickname">
     <div class="row"><div><label for="hc">Wzrost (cm)</label><input id="hc" inputmode="decimal" value="${val(p.height_cm)}"></div>
     <div><label for="wk">Waga (kg)</label><input id="wk" inputmode="decimal" value="${val(p.weight_kg)}"></div></div>
-    <div class="row"><div><label for="hm">HR max</label><input id="hm" inputmode="numeric" value="${val(p.hr_max)}"></div>
-    <div><label for="by">Rok urodzenia</label><input id="by" inputmode="numeric" value="${val(p.birth_year)}"></div></div>
+    <div class="row"><div><label for="by">Rok urodzenia</label><input id="by" inputmode="numeric" value="${val(p.birth_year)}"></div>
+    <div><label for="sx">Płeć (do wzoru BMR)</label><select id="sx"><option value="M"${bd.sex !== "K" ? " selected" : ""}>Mężczyzna</option><option value="K"${bd.sex === "K" ? " selected" : ""}>Kobieta</option></select></div></div>
+    <label for="bf">Tkanka tłuszczowa (% BF, opcjonalnie)</label><input id="bf" inputmode="decimal" value="${val(bd.bf)}" placeholder="np. 15">
     <button class="btn">Zapisz</button></form>
-  ${await start.motivationHtml()}
-  ${await trener.settingsHtml()}
-  ${await importer.cardHtml()}
+  ${await wyd.bodyHtml()}
+  ${await start.motivationHtml()}`)}
+  ${pane("wyd", "")}${pane("zdr", "")}
+  ${pane("tren", await trener.settingsHtml())}
+  ${pane("konto", `${await importer.cardHtml()}
   <div class="card"><h2>Konto</h2><div class="kv"><span>E-mail</span><b>${esc(api.getSession()?.user?.email)}</b></div>
     <button class="btn sec" id="lo">Wyloguj</button></div>
-  <div class="card" id="lk"><h2>Eksperyment</h2><div class="kv"><span>Przerwa na ekranie blokady i pasku powiadomień<br><small class="muted">odtwarza cichy dźwięk, żeby Android pokazał kontrolki; ▶▶ = zaznacz następną serię ✓</small></span><button class="btn sec sm" style="width:auto;margin:0;padding:0 16px" id="lkb">${(await db.getMeta("lockscreen")) ? "Wyłącz" : "Włącz"}</button></div></div>
-  <div class="card" id="diag"></div>`;
+  <div class="card" id="lk">${LK_HTML}</div>
+  <div class="card" id="diag"></div>`)}`;
+  wyd.ensureUi();
+  const show = async (k) => { jaSub = k; v.querySelectorAll("#jsub button").forEach((x) => x.classList.toggle("on", x.dataset.k === k)); JA_TABS.forEach(([t]) => { const e = v.querySelector("#j_" + t); if (e) e.hidden = t !== k; });
+    if (k === "wyd") await wyd.render(v.querySelector("#j_wyd"), toast); if (k === "zdr") await zdr.render(v.querySelector("#j_zdr"), toast); };
+  v.querySelectorAll("#jsub button").forEach((b) => (b.onclick = () => show(b.dataset.k))); if (jaSub === "wyd" || jaSub === "zdr") show(jaSub);
   start.bindMotivation(v, () => renderJa(v)); trener.bindSettings(v, () => renderJa(v), toast); importer.bindCard($("#imp"), toast);
   $("#lkb").onclick = async () => { const on = !(await db.getMeta("lockscreen")); await db.setMeta("lockscreen", on); rj.setLock(on); renderJa(v); };
   $("#pf").onsubmit = async (ev) => {
     ev.preventDefault();
-    await sync.localSave("profiles", { ...p, user_id: uid, display_name: $("#dn").value.trim() || null, height_cm: num($("#hc").value),
-      weight_kg: num($("#wk").value), hr_max: int($("#hm").value), birth_year: int($("#by").value) });
+    const fresh = (await db.get("profiles", uid)) || p, bf = num($("#bf").value);
+    await sync.localSave("profiles", { ...fresh, user_id: uid, display_name: $("#dn").value.trim() || null, height_cm: num($("#hc").value),
+      weight_kg: num($("#wk").value), birth_year: int($("#by").value), settings: { ...(fresh.settings || {}), body: { ...wyd.bodyOf(fresh), sex: $("#sx").value, bf: bf > 0 ? bf : null } } });
+    renderJa(v);
     toast(navigator.onLine ? "Zapisano" : "Zapisano. Wyślę po powrocie internetu");
   };
   $("#lo").onclick = async () => {
