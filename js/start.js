@@ -7,6 +7,7 @@ import * as cardio from "./cardio.js";
 import * as edit from "./edit.js";
 import * as trener from "./trener.js";
 import * as ready from "./ready.js";
+import * as detail from "./detail.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2))).replace(".", ",");
@@ -48,7 +49,9 @@ export async function render(view) {
   await drawList(view, ws, ss);
 }
 
+let zonesCache = null;
 async function drawList(view, ws, ss) {
+  zonesCache = await detail.zonesNow();
   const ints = await sync.list("workout_intervals");
   const sorted = ws.slice().sort((a, b) => ((b.started_at || b.workout_date + "T00") > (a.started_at || a.workout_date + "T00") ? 1 : -1)).sort((a, b) => (b.workout_date > a.workout_date ? 1 : b.workout_date < a.workout_date ? -1 : 0));
   const setsBy = new Map(); for (const s of ss) { if (!setsBy.has(s.workout_id)) setsBy.set(s.workout_id, []); setsBy.get(s.workout_id).push(s); }
@@ -78,6 +81,8 @@ async function drawList(view, ws, ss) {
     if (w.rpe) h += `<div class="dx"><b>RPE</b><span>${w.rpe}</span></div>`;
     if (w.calories) h += `<div class="dx"><b>Kalorie</b><span>${w.calories} kcal</span></div>`;
     if (w.notes) h += `<div class="dx"><b>Notatka</b><span>${esc(w.notes)}</span></div>`;
+    if (w.details && w.details.det) h += `<div class="det">${detail.html(w, zonesCache)}</div>`;
+    else if (detail.canFetch(w)) h += `<div class="det"><button class="btn sec sm" data-det="${w.id}">Pokaż szczegóły z Intervals</button><div class="msg"></div></div>`;
     return h + `<div class="row" style="gap:10px"><button class="btn sec sm" data-edit="${w.id}">Edytuj (data, charakter)</button><button class="btn sec sm" data-del="${w.id}">Usuń trening</button></div>`;
   };
   const el = view.querySelector("#rl");
@@ -85,6 +90,8 @@ async function drawList(view, ws, ss) {
     + (sorted.length > shown ? `<button class="btn sec sm" data-more>Pokaż więcej (${sorted.length - shown})</button>` : "") : '<div class="muted">Jeszcze nic. Zacznij w zakładce Rejestruj.</div>';
   el.onclick = async (e) => {
     if (e.target.closest("[data-more]")) { shown += 10; return drawList(view, ws, ss); }
+    const dt = e.target.closest("[data-det]"); if (dt) { const w = ws.find((x) => x.id === dt.dataset.det), box = dt.closest(".det"), msg = box.querySelector(".msg"); dt.disabled = true; msg.textContent = "Pobieram…";
+      try { await detail.fetchDetail(w); box.innerHTML = detail.html(w, zonesCache); } catch (er) { msg.textContent = er.message || "Nie udało się."; dt.disabled = false; } return; }
     const ed = e.target.closest("[data-edit]"); if (ed) { const w = ws.find((x) => x.id === ed.dataset.edit); if (w) edit.openEdit(w, () => render(view)); return; }
     const d = e.target.closest("[data-del]"); if (d && confirm("Usunąć ten trening?")) { await sync.deleteWorkout(d.dataset.del); render(view); }
   };

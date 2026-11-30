@@ -246,7 +246,7 @@ function runRecords(D) {
   const near = (m) => DISTS.find(([d]) => Math.abs(m - d) / d <= 0.02);
   for (const v of D.iv) { if (v.kind !== "work" || !(v.distance_m > 0) || !(v.duration_s > 0)) continue; const w = D.wm.get(v.workout_id); if (!w || !["run", "treadmill"].includes(w.sport)) continue; const d = near(v.distance_m); if (d) put(d[0], v.duration_s * (d[0] / v.distance_m), w.workout_date, "odcinek"); }
   for (const w of D.w) { if (!["run", "treadmill"].includes(w.sport) || w.sub_type === "interwaly" || !(w.distance_km > 0) || !(w.duration_min > 0)) continue; const d = near(w.distance_km * 1000); if (d) put(d[0], w.duration_min * 60 * (d[0] / (w.distance_km * 1000)), w.workout_date, w.category === "zawody" ? "start" : "bieg");
-    const be = w.best_efforts; if (be && typeof be === "object") for (const [k, v] of Object.entries(be)) { const dd = near(+k); if (dd) put(dd[0], +v, w.workout_date, "najlepszy odcinek"); } }
+    const be = w.best_efforts || (w.details && w.details.det && w.details.det.be); if (be && typeof be === "object") for (const [k, v] of Object.entries(be)) { const dd = near(+k); if (dd) put(dd[0], +v, w.workout_date, "najlepszy odcinek"); } }
   return best;
 }
 function viewRek(D) {

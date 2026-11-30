@@ -3,6 +3,7 @@ import * as db from "./idb.js";
 import * as sync from "./sync.js";
 import * as api from "./api.js";
 import * as core from "./importcore.js";
+import * as detail from "./detail.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; };
@@ -70,6 +71,7 @@ export async function cardHtml() {
     <label class="chk"><input type="checkbox" id="iauto" ${c.auto ? "checked" : ""}> Pobieraj automatycznie raz dziennie (ostatnie 7 dni, po otwarciu aplikacji)</label>
     <button class="btn" id="ig">Zapisz i pobierz teraz</button><div class="msg" id="im">${c.lastRes ? esc("Ostatnio " + String(c.last) + ": " + line(c.lastRes)) : ""}</div>
     <div class="muted" style="font-size:12px">Klucz zostaje tylko w tym telefonie. Rower w terenie i spacer zapisują się domyślnie jako Rekreacja (zmienisz ✎ w historii).</div>
+    <button class="btn sec" id="idet">Pobierz szczegóły ostatnich biegów i rowerów (do 20)</button><div class="msg" id="idm"></div>
     <h3 style="margin:18px 0 4px">Strava</h3>
     <div class="muted" style="font-size:13px">Plik <b>activities.csv</b> z eksportu danych Stravy (Ustawienia → Moje konto → Pobierz lub usuń konto → Pobierz archiwum). Można wczytać ponownie w dowolnym momencie.</div>
     <input type="file" id="sf" accept=".csv,text/csv" style="margin-top:8px"><button class="btn sec" id="ss">Wczytaj plik</button><div class="msg" id="sm"></div></div>`;
@@ -83,6 +85,7 @@ export function bindCard(root, toast) {
       const r = await syncIntervals({ days: c.days, progress: (t) => (msg.textContent = t) }); msg.textContent = "Gotowe. " + line(r); if (toast) toast("Import zakończony"); }
     catch (e) { msg.textContent = e.message || "Nie udało się."; } finally { b.disabled = false; }
   };
+  $("#idet").onclick = async (ev) => { const b = ev.target, msg = $("#idm"); b.disabled = true; try { const r = await detail.backfill((t) => (msg.textContent = t)); msg.textContent = r.total ? `Gotowe: ${r.ok} z ${r.total}${r.fail ? `, bez danych ${r.fail}` : ""}.` : "Wszystko już pobrane."; } catch (e) { msg.textContent = e.message || "Nie udało się."; } finally { b.disabled = false; } };
   $("#ss").onclick = async (ev) => {
     const f = $("#sf").files[0], msg = $("#sm"); if (!f) { msg.textContent = "Najpierw wybierz plik."; return; }
     ev.target.disabled = true; msg.textContent = "Wczytuję…";
