@@ -5,6 +5,7 @@ import * as api from "./api.js";
 import { LIBRARY } from "./exercises.js";
 import * as cardio from "./cardio.js";
 import * as edit from "./edit.js";
+import * as other from "./other.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -151,7 +152,7 @@ async function drawStart() {
   const last = gymWs[0];
   const line = (w) => {
     if (w.sport === "gym") { const c = cnt.get(w.id) || { sets: 0, ex: new Set() }; return `${c.ex.size} ćw. · ${c.sets} serii${w.duration_min ? " · " + Math.round(w.duration_min) + " min" : ""}`; }
-    const parts = [cardio.sportName(w.sport) + (w.sub_type === "interwaly" ? " (interwały)" : "") + (w.category === "zawody" ? " 🏁 " + (w.race_name || "zawody") : w.category === "rekreacja" ? " · rekreacja" : "")];
+    const parts = [(other.nameOf(w) || cardio.sportName(w.sport)) + (w.sub_type === "interwaly" ? " (interwały)" : "") + (w.category === "zawody" ? " 🏁 " + (w.race_name || "zawody") : w.category === "rekreacja" ? " · rekreacja" : "")];
     if (w.distance_km) parts.push((+Number(w.distance_km).toFixed(2)).toString().replace(".", ",") + " km");
     if (w.duration_min) parts.push(cardio.fmtDur(w.duration_min * 60));
     const p = cardio.paceText(w.sport, w.distance_km * 1000, w.duration_min * 60); if (p && w.sub_type !== "interwaly") parts.push(p);
@@ -167,7 +168,7 @@ async function drawStart() {
       ${last ? `<button class="btn sec" data-a="repeat">Powtórz ostatni (${plDate(last.workout_date)})</button>` : ""}
     </div>
     <div class="card"><h2>Cardio</h2>
-      <div class="sports">${cardio.ORDER.map((k) => `<button data-a="cardio" data-sport="${k}"><img src="${ICON[k]}" alt="">${cardio.sportName(k)}</button>`).join("")}</div>
+      <div class="sports">${cardio.ORDER.map((k) => `<button data-a="cardio" data-sport="${k}"><img src="${ICON[k]}" alt="">${cardio.sportName(k)}</button>`).join("")}<button data-a="other"><img src="assets/sport_other.svg" alt="">Własny sport</button></div>
       <div class="muted" style="font-size:13px;margin-top:10px">Rekreacja, trening albo zawody. Wpis ciągły lub z interwałami (triathlon z T1 i T2). Data domyślnie dzisiejsza, można wpisać zaległy trening.</div></div>
     <div class="card"><h2>Ostatnie treningi</h2>${ws.length ? ws.slice(0, 15).map((w) => `<div class="kv hist"><span><img class="hi" src="${ICON[w.sport] || "assets/sport_other.svg"}" alt=""><b>${plDate(w.workout_date)}</b><br><small class="muted">${esc(line(w))}${w.rpe ? " · RPE " + w.rpe : ""}</small></span><button class="ghost" data-a="edw" data-id="${w.id}" aria-label="Edytuj">✎</button><button class="ghost" data-a="delw" data-id="${w.id}" aria-label="Usuń">🗑</button></div>`).join("") : '<div class="muted">Jeszcze nic. Zacznij pierwszy trening.</div>'}</div>`;
 }
@@ -208,6 +209,7 @@ async function onClick(ev) {
   const b = ev.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
   if (a === "new") { A = { id: crypto.randomUUID(), startedAt: Date.now(), ex: [] }; persist(); lockEnsure(); drawActive(); return openPicker((n) => { A.ex.push(newEx(n)); persist(); drawActive(); }); }
   if (a === "repeat") return repeatLast();
+  if (a === "other") return other.start(rootEl, backToStart);
   if (a === "cardio") return cardio.start(b.dataset.sport, rootEl, backToStart);
   if (a === "delw") return delWorkout(b.dataset.id);
   if (a === "edw") { const w = (await sync.list("workouts")).find((x) => x.id === b.dataset.id); if (w) edit.openEdit(w, () => backToStart()); return; }

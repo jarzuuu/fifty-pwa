@@ -9,6 +9,7 @@ import * as trener from "./trener.js";
 import * as ready from "./ready.js";
 import * as detail from "./detail.js";
 import * as badges from "./badges.js";
+import * as other from "./other.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2))).replace(".", ",");
@@ -65,9 +66,10 @@ async function drawList(view, ws, ss) {
   const intBy = new Map(); for (const i of ints) { if (!intBy.has(i.workout_id)) intBy.set(i.workout_id, []); intBy.get(i.workout_id).push(i); }
   const head = (w) => {
     if (w.sport === "gym") { const l = setsBy.get(w.id) || []; return `Siłownia · ${new Set(l.map((x) => x.exercise)).size} ćw. · ${l.length} serii${w.duration_min ? " · " + Math.round(w.duration_min) + " min" : ""}`; }
-    const parts = [cardio.sportName(w.sport) + (w.sub_type === "interwaly" ? " (interwały)" : "") + (w.category === "zawody" ? " 🏁 " + (w.race_name || "zawody") : w.category === "rekreacja" ? " · rekreacja" : "")];
+    const parts = [(other.nameOf(w) || cardio.sportName(w.sport)) + (w.sub_type === "interwaly" ? " (interwały)" : "") + (w.category === "zawody" ? " 🏁 " + (w.race_name || "zawody") : w.category === "rekreacja" ? " · rekreacja" : "")];
     if (w.distance_km) parts.push(fmtN(Number(w.distance_km)) + " km");
     if (w.duration_min) parts.push(cardio.fmtDur(w.duration_min * 60));
+    const mt = other.metricText(w); if (mt) parts.push(mt);
     return parts.join(" · ");
   };
   const body = (w) => {

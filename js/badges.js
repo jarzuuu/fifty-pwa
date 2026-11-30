@@ -45,7 +45,7 @@ export function evaluate({ workouts, sets, daily, profile, xpTotal = 0, pbCount 
   const triKm = Math.max(0, ...tris.map((w) => +w.distance_km || 0)), txt = tris.map((w) => String(w.race_dist || "")).join(" ");
   const triLevel = tris.length === 0 ? 0 : (triKm >= 105 || /1\/2|ironman|70\.3|half/i.test(txt)) ? 3 : (tris.length >= 2 || triKm >= 52 || /1\/4|olimp/i.test(txt)) ? 2 : 1;
   out.push({ id: "tri", group: "Triathlon", glyph: "tri", name: "Triathlonista", tiers: null, value: tris.length, level: triLevel, steps: ["pierwszy ukończony triathlon", "2. triathlon albo start na 1/4 Ironmana lub więcej", "start na 1/2 Ironmana lub więcej"], fmt: () => `${tris.length} ukończonych${triKm ? ", najdłuższy " + fnum(triKm, 1) + " km" : ""}` });
-  const disc = new Set(); for (const w of races) { const s = w.sport; if (s === "tri") ["bieg", "rower", "pływanie"].forEach((x) => disc.add(x)); else if (s === "run" || s === "treadmill") disc.add("bieg"); else if (s === "bike" || s === "bike_ind") disc.add("rower"); else if (s === "swim") disc.add("pływanie"); else if (s === "gym") disc.add("siłownia"); else disc.add(s); }
+  const disc = new Set(); for (const w of races) { const s = w.sport; if (s === "tri") ["bieg", "rower", "pływanie"].forEach((x) => disc.add(x)); else if (s === "run" || s === "treadmill") disc.add("bieg"); else if (s === "bike" || s === "bike_ind") disc.add("rower"); else if (s === "swim") disc.add("pływanie"); else if (s === "gym") disc.add("siłownia"); else disc.add(((w.details && w.details.name) || s).toLowerCase()); }
   out.push({ id: "multi", group: "Triathlon", glyph: "multi", name: "Multisport (zawody)", tiers: [2, 3, 4], value: disc.size, level: level(disc.size, [2, 3, 4]), fmt: (v) => `${v} dyscyplin w zawodach${disc.size ? " (" + [...disc].join(", ") + ")" : ""}`, fmtT: (x) => x + " dyscypliny" });
   // ---- REGULARNOŚĆ (najdłuższa seria tygodni) i BALANS (tygodnie z siłą i cardio, ostatnie 52)
   const mons = new Set(real.map((w) => xp.monday(xp.dn(w.workout_date)))), arr = [...mons].sort((a, b) => a - b); let bestS = 0, run = 0;
@@ -54,6 +54,12 @@ export function evaluate({ workouts, sets, daily, profile, xpTotal = 0, pbCount 
   const wk = new Map(); for (const w of real) { const m = xp.monday(xp.dn(w.workout_date)); if (m < xp.monday(today) - 51 * 7) continue; const o = wk.get(m) || { g: false, c: false }; if (w.sport === "gym") o.g = true; else if (CARDIO.has(w.sport)) o.c = true; wk.set(m, o); }
   const bal = [...wk.values()].filter((o) => o.g && o.c).length;
   E("balans", "Balans", "bal", "Tygodnie z siłą i cardio", [8, 16, 26], bal, (v) => v + " tyg. w ostatnim roku");
+  // ---- WSZECHSTRONNOŚĆ: ile różnych dyscyplin (min. 2 treningi każda) w ostatnich 12 miesiącach; własne sporty liczą się po nazwie
+  const fam = (w) => (w.sport === "run" || w.sport === "treadmill" ? "bieg" : w.sport === "bike" || w.sport === "bike_ind" ? "rower" : w.sport === "swim" ? "pływanie" : w.sport === "gym" ? "siłownia" : w.sport === "other" ? ((w.details && w.details.name) || "inny").toLowerCase().trim() : w.sport === "tri" ? "triathlon" : w.sport);
+  const cnt = new Map(); for (const w of ws) { if (xp.dn(w.workout_date) < today - 365) continue; const k = fam(w); cnt.set(k, (cnt.get(k) || 0) + 1); }
+  const kinds = [...cnt.entries()].filter(([, n]) => n >= 2).map(([k]) => k);
+  E("variety", "Wszechstronność", "multi", "Różne dyscypliny w ostatnim roku", [3, 5, 8], kinds.length, (v) => `${v} dyscyplin${kinds.length ? " (" + kinds.slice(0, 6).join(", ") + (kinds.length > 6 ? "…" : "") + ")" : ""}`);
+  out[out.length - 1].fmtT = (x) => x + " dyscyplin";
   // ---- JEDNORAZOWE
   const run42 = ws.some((w) => (w.sport === "run" || w.sport === "treadmill") && (+w.distance_km || 0) >= 42);
   const once = [{ id: "o1", name: "Pierwszy trening", done: ws.length > 0 }, { id: "o2", name: "Pierwsza życiówka", done: pbCount > 0 }, { id: "o3", name: "Pierwszy start w zawodach", done: races.length > 0 }, { id: "o4", name: "Maraton ukończony", done: run42 }];

@@ -152,7 +152,7 @@ async function renderTab() {
 // ---------------------------------------------------------------- Ja
 const LK_HTML = `<h2>Eksperyment</h2><div class="kv"><span>Przerwa na ekranie blokady i pasku powiadomień<br><small class="muted">odtwarza cichy dźwięk, żeby Android pokazał kontrolki; ▶▶ = zaznacz następną serię ✓</small></span><button class="btn sec sm" style="width:auto;margin:0;padding:0 16px" id="lkb">${(await db.getMeta("lockscreen")) ? "Wyłącz" : "Włącz"}</button></div>`;
 let jaSub = "profil";
-const JA_TABS = [["profil", "Profil"], ["wyd", "Wydolność"], ["zdr", "Zdrowie"], ["tren", "Trener"], ["konto", "Konto"]];
+const JA_TABS = [["profil", "Profil"], ["rangi", "Rangi"], ["wyd", "Wydolność"], ["zdr", "Zdrowie"], ["tren", "Trener"], ["konto", "Konto"]];
 async function renderJa(v) {
   const uid = api.userId(), p = (await db.get("profiles", uid)) || {}, bd = wyd.bodyOf(p);
   const val = (x) => esc(x ?? "");
@@ -167,8 +167,8 @@ async function renderJa(v) {
     <label for="bf">Tkanka tłuszczowa (% BF, opcjonalnie)</label><input id="bf" inputmode="decimal" value="${val(bd.bf)}" placeholder="np. 15">
     <button class="btn">Zapisz</button></form>
   ${await wyd.bodyHtml()}
-  ${await start.motivationHtml()}
-  ${await start.ranksHtml()}`)}
+  ${await start.motivationHtml()}`)}
+  ${pane("rangi", "")}
   ${pane("wyd", "")}${pane("zdr", "")}
   ${pane("tren", await trener.settingsHtml())}
   ${pane("konto", `${await importer.cardHtml()}
@@ -178,8 +178,8 @@ async function renderJa(v) {
   <div class="card" id="diag"></div>`)}`;
   wyd.ensureUi();
   const show = async (k) => { jaSub = k; v.querySelectorAll("#jsub button").forEach((x) => x.classList.toggle("on", x.dataset.k === k)); JA_TABS.forEach(([t]) => { const e = v.querySelector("#j_" + t); if (e) e.hidden = t !== k; });
-    if (k === "wyd") await wyd.render(v.querySelector("#j_wyd"), toast); if (k === "zdr") await zdr.render(v.querySelector("#j_zdr"), toast); };
-  v.querySelectorAll("#jsub button").forEach((b) => (b.onclick = () => show(b.dataset.k))); if (jaSub === "wyd" || jaSub === "zdr") show(jaSub);
+    if (k === "rangi") v.querySelector("#j_rangi").innerHTML = await start.ranksHtml(); if (k === "wyd") await wyd.render(v.querySelector("#j_wyd"), toast); if (k === "zdr") await zdr.render(v.querySelector("#j_zdr"), toast); };
+  v.querySelectorAll("#jsub button").forEach((b) => (b.onclick = () => show(b.dataset.k))); if (jaSub === "wyd" || jaSub === "zdr" || jaSub === "rangi") show(jaSub);
   start.bindMotivation(v, () => renderJa(v)); trener.bindSettings(v, () => renderJa(v), toast); importer.bindCard($("#imp"), toast);
   $("#lkb").onclick = async () => { const on = !(await db.getMeta("lockscreen")); await db.setMeta("lockscreen", on); rj.setLock(on); renderJa(v); };
   $("#pf").onsubmit = async (ev) => {
