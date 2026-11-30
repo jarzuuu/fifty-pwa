@@ -41,7 +41,7 @@ export async function fetchDetail(w) {
   const cur = (await db.get("workouts", w.id)) || w; await sync.localSave("workouts", { ...cur, details: { ...(cur.details || {}), det } }); w.details = { ...(w.details || {}), det }; return true;
 }
 export async function backfill(progress, max = 20) {
-  const ws = (await sync.list("workouts")).filter((w) => canFetch(w) && !(w.details && w.details.det)).sort((a, b) => (b.workout_date > a.workout_date ? 1 : -1)).slice(0, max); let ok = 0, fail = 0;
+  const ws = (await sync.list("workouts")).filter((w) => canFetch(w) && !(w.details && w.details.det && w.details.det.v >= 2)).sort((a, b) => (b.workout_date > a.workout_date ? 1 : -1)).slice(0, max); let ok = 0, fail = 0;
   for (let i = 0; i < ws.length; i++) { progress && progress(`Szczegóły ${i + 1}/${ws.length}…`); try { await fetchDetail(ws[i]); ok++; } catch (e) { fail++; if (/Najpierw|Brak internetu/.test(e.message)) throw e; } }
   return { ok, fail, total: ws.length };
 }

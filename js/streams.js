@@ -13,8 +13,11 @@ export function compactStreams(streams, sport) {
   let d = D ? D.data.map(num) : null;
   if (!d && V) { d = [0]; for (let i = 1; i < n; i++) d.push(d[i - 1] + Math.max(0, num(V.data[i]) || 0) * ((t[i] ?? i) - (t[i - 1] ?? i - 1))); }
   if (!d) return null;
+  // zegar "w ruchu": przerwy (dt>10 s przy praktycznie stalym dystansie) nie liczą sie do czasu - inaczej podzialy i najlepsze odcinki sie rozjezdzaja
+  { let acc = t[0] ?? 0; const tm = [acc]; for (let i = 1; i < n; i++) { const dt = (t[i] ?? i) - (t[i - 1] ?? i - 1), dd = (d[i] ?? 0) - (d[i - 1] ?? 0); acc += dt > 10 && dd / dt < 1 ? 0 : Math.max(0, dt); tm.push(acc); } for (let i = 0; i < n; i++) t[i] = tm[i]; }
+  const jc = [0]; for (let i = 1; i < n; i++) { const dt = t[i] - t[i - 1]; jc.push(jc[i - 1] + ((d[i] - d[i - 1]) > 12 && (dt <= 0 || (d[i] - d[i - 1]) / dt > 9) ? 1 : 0)); } // skoki GPS
   const total = d[d.length - 1]; if (!(total > 200)) return null;
-  const out = { v: 1, dist: Math.round(total) };
+  const out = { v: 2, dist: Math.round(total) };
   // ---- podzialy
   const unit = S1.has(sport) ? 1000 : sport === "bike" ? 5000 : null;
   if (unit) {
@@ -44,7 +47,7 @@ export function compactStreams(streams, sport) {
   // ---- najlepsze odcinki (tylko bieg): najkrotszy czas na dystansie, okno przesuwne
   if (sport === "run" || sport === "treadmill") { const be = {};
     for (const D0 of TARGETS) { if (D0 > total) break; let best = Infinity, i = 0;
-      for (let j = 1; j < d.length; j++) { while (i + 1 < j && d[j] - d[i + 1] >= D0) i++; const span = d[j] - d[i]; if (span >= D0) { const tt = ((t[j] - t[i]) * D0) / span; if (tt > 0 && tt < best) best = tt; } }
+      for (let j = 1; j < d.length; j++) { while (i + 1 < j && d[j] - d[i + 1] >= D0) i++; const span = d[j] - d[i]; if (span >= D0 && jc[j] === jc[i] && (t[j] - t[i]) > 0 && span / (t[j] - t[i]) < 8.5) { const tt = ((t[j] - t[i]) * D0) / span; if (tt > 0 && tt < best) best = tt; } }
       if (isFinite(best)) be[D0] = Math.round(best); }
     if (Object.keys(be).length) out.be = be; }
   return out;

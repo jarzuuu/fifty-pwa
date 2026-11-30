@@ -81,7 +81,7 @@ async function drawList(view, ws, ss) {
     if (w.rpe) h += `<div class="dx"><b>RPE</b><span>${w.rpe}</span></div>`;
     if (w.calories) h += `<div class="dx"><b>Kalorie</b><span>${w.calories} kcal</span></div>`;
     if (w.notes) h += `<div class="dx"><b>Notatka</b><span>${esc(w.notes)}</span></div>`;
-    if (w.details && w.details.det) h += `<div class="det">${detail.html(w, zonesCache)}</div>`;
+    if (w.details && w.details.det && w.details.det.v >= 2) h += `<div class="det">${detail.html(w, zonesCache)}</div>`;
     else if (detail.canFetch(w)) h += `<div class="det"><button class="btn sec sm" data-det="${w.id}">Pokaż szczegóły z Intervals</button><div class="msg"></div></div>`;
     return h + `<div class="row" style="gap:10px"><button class="btn sec sm" data-edit="${w.id}">Edytuj (data, charakter)</button><button class="btn sec sm" data-del="${w.id}">Usuń trening</button></div>`;
   };
