@@ -17,7 +17,7 @@ export function targetFor(settings, mon) {
 }
 
 // workouts: [{id, workout_date, sport, duration_min, distance_km, started_at}], sets: [{workout_id, exercise, weight_kg, reps}]
-export function compute({ workouts, sets, settings, today = todayDn() }) {
+export function compute({ workouts, sets, settings, today = todayDn(), legend = false }) {
   const xs = (settings && settings.xp) || {};
   const start = xs.start_date ? dn(xs.start_date) : today;
   const excused = new Set((xs.excused || []).map(dn));
@@ -80,9 +80,9 @@ export function compute({ workouts, sets, settings, today = todayDn() }) {
   for (const [, pts, kind] of events) {
     byKind[kind] = (byKind[kind] || 0) + pts; total += pts;
     if (pts < 0) total = Math.max(total, RANKS[peak][1]);
-    peak = Math.max(peak, Math.min(rankIndex(total), RANKS.length - 2));
+    peak = Math.max(peak, Math.min(rankIndex(total), RANKS.length - (legend ? 1 : 2)));
   }
-  let idx = rankIndex(total); if (idx === RANKS.length - 1) idx = RANKS.length - 2;     // "Legenda" wymaga odznak (jeszcze niedostepne)
+  let idx = rankIndex(total); if (idx === RANKS.length - 1 && !legend) idx = RANKS.length - 2;     // "Legenda" wymaga spelnienia warunkow z odznak (badges.js)
   const nxt = RANKS[idx + 1] || null, base = RANKS[idx][1];
   const mon = monday(today);
   return { xp: total, idx, rank: RANKS[idx][0], next: nxt, frac: nxt ? Math.max(0, Math.min(1, (total - base) / (nxt[1] - base))) : 1, toNext: nxt ? nxt[1] - total : 0,

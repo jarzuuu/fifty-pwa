@@ -8,6 +8,7 @@ import * as edit from "./edit.js";
 import * as trener from "./trener.js";
 import * as ready from "./ready.js";
 import * as detail from "./detail.js";
+import * as badges from "./badges.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2))).replace(".", ",");
@@ -23,10 +24,16 @@ export async function saveXp(mutator) {
   mutator(x); settings.xp = x; return sync.localSave("profiles", { ...p, user_id: api.userId(), settings });
 }
 
+// XP + odznaki + warunki Legendy w jednym miejscu (Legenda odblokowuje sie dopiero po spelnieniu wszystkich warunkow)
+async function xpState(ws, ss, p) {
+  const base = { workouts: ws, sets: ss, settings: p.settings || {} }, r0 = xp.compute(base), dm = await sync.list("daily_metrics");
+  const bd = badges.evaluate({ workouts: ws, sets: ss, daily: dm, profile: p, xpTotal: r0.xp, pbCount: (r0.byKind["życiówki"] || 0) > 0 ? 1 : 0 });
+  return { res: bd.legend.ok ? xp.compute({ ...base, legend: true }) : r0, bd };
+}
 export async function render(view) {
   const [ws, ss, p] = await Promise.all([sync.list("workouts"), sync.list("workout_sets"), profile()]);
   if (!(p.settings && p.settings.xp && p.settings.xp.start_date)) { await saveXp((x) => { x.start_date = xp.iso(xp.todayDn()); }); return render(view); }
-  const res = xp.compute({ workouts: ws, sets: ss, settings: p.settings });
+  const { res } = await xpState(ws, ss, p);
   const today = xp.todayDn(), mon = xp.monday(today);
   const byDay = new Map(); for (const w of ws) { const d = xp.dn(w.workout_date); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(w); }
   const days = DAYS.map((l, i) => { const d = mon + i, list = byDay.get(d) || [], dd = Number(xp.iso(d).slice(8));
@@ -83,7 +90,7 @@ async function drawList(view, ws, ss) {
     if (w.notes) h += `<div class="dx"><b>Notatka</b><span>${esc(w.notes)}</span></div>`;
     if (w.details && w.details.det && w.details.det.v >= 2) h += `<div class="det">${detail.html(w, zonesCache)}</div>`;
     else if (detail.canFetch(w)) h += `<div class="det"><button class="btn sec sm" data-det="${w.id}">Pokaż szczegóły z Intervals</button><div class="msg"></div></div>`;
-    return h + `<div class="row" style="gap:10px"><button class="btn sec sm" data-edit="${w.id}">Edytuj (data, charakter)</button><button class="btn sec sm" data-del="${w.id}">Usuń trening</button></div>`;
+    return h + `<div class="row" style="gap:10px"><button class="btn sec sm" data-edit="${w.id}">Edytuj (data, charakter, serie)</button><button class="btn sec sm" data-del="${w.id}">Usuń trening</button></div>`;
   };
   const el = view.querySelector("#rl");
   el.innerHTML = sorted.length ? sorted.slice(0, shown).map((w) => `<details class="wk"><summary><img src="${ICON[w.sport] || "assets/sport_other.svg"}" alt=""><span><b>${plDate(w.workout_date)}</b><small>${esc(head(w))}</small></span></summary><div class="wb">${body(w)}</div></details>`).join("")
@@ -92,14 +99,14 @@ async function drawList(view, ws, ss) {
     if (e.target.closest("[data-more]")) { shown += 10; return drawList(view, ws, ss); }
     const dt = e.target.closest("[data-det]"); if (dt) { const w = ws.find((x) => x.id === dt.dataset.det), box = dt.closest(".det"), msg = box.querySelector(".msg"); dt.disabled = true; msg.textContent = "Pobieram…";
       try { await detail.fetchDetail(w); box.innerHTML = detail.html(w, zonesCache); } catch (er) { msg.textContent = er.message || "Nie udało się."; dt.disabled = false; } return; }
-    const ed = e.target.closest("[data-edit]"); if (ed) { const w = ws.find((x) => x.id === ed.dataset.edit); if (w) edit.openEdit(w, () => render(view)); return; }
+    const ed = e.target.closest("[data-edit]"); if (ed) { const w = ws.find((x) => x.id === ed.dataset.edit); if (w) edit.openEdit(w, () => render(view), ss.filter((x) => x.workout_id === w.id && !x.deleted_at)); return; }
     const d = e.target.closest("[data-del]"); if (d && confirm("Usunąć ten trening?")) { await sync.deleteWorkout(d.dataset.del); render(view); }
   };
 }
 
 // ---- karta "Motywacja" w zakladce Ja
 export async function motivationHtml() {
-  const p = await profile(), res = xp.compute({ workouts: await sync.list("workouts"), sets: await sync.list("workout_sets"), settings: p.settings || {} });
+  const p = await profile(), { res } = await xpState(await sync.list("workouts"), await sync.list("workout_sets"), p);
   const mon = xp.iso(xp.monday(xp.todayDn())), ex = ((p.settings && p.settings.xp && p.settings.xp.excused) || []).includes(mon);
   return `<div class="card" id="mot"><h2>Motywacja</h2>
     <div class="kv"><span>Cel tygodniowy (treningi)</span><span class="num rs"><button data-t="-1">−</button><input value="${res.target}" readonly><button data-t="1">＋</button></span></div>
@@ -108,19 +115,31 @@ export async function motivationHtml() {
 }
 // ---- karta "Rangi": drabina od Legendy (gora) w dol, bieżaca ranga, punkty do nastepnej, zasady XP
 export async function ranksHtml() {
-  const p = await profile(), res = xp.compute({ workouts: await sync.list("workouts"), sets: await sync.list("workout_sets"), settings: p.settings || {} });
+  const p = await profile(), { res, bd } = await xpState(await sync.list("workouts"), await sync.list("workout_sets"), p);
   const lad = xp.RANKS.map(([n, th], i) => ({ n, th, i })).reverse(), last = xp.RANKS.length - 1;
-  const rows = lad.map((r) => { const cur = r.i === res.idx, locked = r.i === last, done = r.i < res.idx;
-    return `<div class="kv" style="${cur ? "background:#2B2E33;border-radius:10px;padding:8px 10px;margin:2px -10px" : "padding:6px 0"}"><span style="${done || cur ? "" : "opacity:.55"}">${cur ? "▶ " : done ? "✓ " : ""}<b>${esc(r.n)}</b>${locked ? ' <small class="muted">(wymaga odznak, wkrótce)</small>' : ""}</span><b style="${done || cur ? "" : "opacity:.55"}">${r.th.toLocaleString("pl-PL")} XP</b></div>`; }).join("");
+  const rows = lad.map((r) => { const cur = r.i === res.idx, done = r.i < res.idx, st = cur || done ? "on" : "locked", legend = r.i === last;
+    const req = legend && res.idx < last ? `<div style="margin:2px 0 6px 52px">${bd.legend.reqs.map((q) => `<div style="font-size:12.5px;color:${q.ok ? "#4ade80" : "var(--mut,#9aa5b1)"}">${q.ok ? "✓" : "○"} ${esc(q.label)}${!q.ok && q.hint ? ` <small>(${esc(q.hint)})</small>` : ""}</div>`).join("")}</div>` : "";
+    return `<div class="rk-row${cur ? " cur" : ""}"><span class="rk-e">${badges.rankEmblem(r.i, st)}</span><span style="flex:1;${st === "locked" ? "opacity:.6" : ""}"><b>${esc(r.n)}</b>${cur ? ' <small class="muted">· Twoja ranga</small>' : ""}</span><b style="${st === "locked" ? "opacity:.6" : ""}">${r.th.toLocaleString("pl-PL")} XP</b></div>${req}`; }).join("");
   const P = xp.P, ev = res.events.slice(0, 8).map((e) => `<div class="dx"><b>${plDate(e.date)}</b><span>${esc(e.label)} · ${e.pts > 0 ? "+" : ""}${e.pts} XP</span></div>`).join("");
   return `<div class="card" id="rk"><h2>Rangi</h2>
     <div class="kv"><span>Twoja ranga</span><b>${esc(res.rank)} · ${res.xp} XP</b></div>
     <div class="xpbar" style="margin:6px 0"><i style="width:${Math.round(res.frac * 100)}%"></i></div>
-    <div class="muted" style="font-size:13px;margin-bottom:10px">${res.next ? `Do rangi ${esc(res.next[0])}: ${res.toNext} XP` : "Najwyższa ranga"}</div>
+    <div class="muted" style="font-size:13px;margin-bottom:10px">${res.next ? `Do rangi ${esc(res.next[0])}: ${res.toNext} XP${res.next[0] === "Legenda" && !bd.legend.ok ? " i spełnienie warunków poniżej" : ""}` : "Najwyższa ranga"}</div>
     ${rows}
     <details style="margin-top:12px"><summary><b>Jak zdobywać punkty</b></summary><div class="muted" style="font-size:13px;line-height:1.5;margin-top:6px">
-      • ${P.workout} XP za trening (maks. ${P.perDay} dziennie), rekreacja nie liczy się.<br>• Do ${P.weekGoal} XP za cel tygodnia, +${P.streakStep} XP za każdy tydzień serii (maks. +${P.streakStep * P.streakMax}).<br>• Życiówka na 5K, 10K, półmaratonie, maratonie i nowe 1RM: +${P.pb} XP (1RM raz na ${P.pbCool} dni na ćwiczenie).<br>• Tydzień bez treningu: −${P.penalties.join(", −")} XP (kolejne z rzędu); kara nie zrzuca poniżej zdobytej rangi. Tydzień oznaczony jako wolny nie karze.<br>• Treningi sprzed założenia konta (wczytana historia) dają łącznie maksymalnie ${P.histCap} XP, czyli dokładnie rangę Weteran.</div></details>
-    ${ev ? `<h3 style="margin:14px 0 4px">Ostatnie punkty</h3>${ev}` : ""}</div>`;
+      • ${P.workout} XP za trening (maks. ${P.perDay} dziennie), rekreacja nie liczy się.<br>• Do ${P.weekGoal} XP za cel tygodnia, +${P.streakStep} XP za każdy tydzień serii (maks. +${P.streakStep * P.streakMax}).<br>• Życiówka na 5K, 10K, półmaratonie, maratonie i nowe 1RM: +${P.pb} XP (1RM raz na ${P.pbCool} dni na ćwiczenie).<br>• Tydzień bez treningu: −${P.penalties.join(", −")} XP (kolejne z rzędu); kara nie zrzuca poniżej zdobytej rangi. Tydzień oznaczony jako wolny nie karze.<br>• Treningi sprzed założenia konta (wczytana historia) dają łącznie maksymalnie ${P.histCap} XP, czyli dokładnie rangę Weteran.<br>• Odznaki nie dają XP; liczą się też z historii i są potrzebne do Legendy.</div></details>
+    ${ev ? `<h3 style="margin:14px 0 4px">Ostatnie punkty</h3>${ev}` : ""}</div>
+  ${badgesHtml(bd)}`;
+}
+function badgesHtml(bd) {
+  const groups = []; for (const b of bd.list) { let g = groups.find((x) => x.n === b.group); if (!g) groups.push((g = { n: b.group, items: [] })); g.items.push(b); }
+  const row = (b) => { const nxt = b.level < 3 ? (b.tiers ? b.tiers[b.level] : null) : null, frac = b.tiers ? (nxt ? Math.min(1, b.value / nxt) : 1) : b.level / 3;
+    const goal = b.level >= 3 ? "złoto zdobyte" : b.tiers ? `do ${badges.levelTo(b.level + 1)}: ${b.fmtT ? b.fmtT(nxt) : nxt}` : `do ${badges.levelTo(b.level + 1)}: ${b.steps[b.level]}`;
+    return `<div class="bd-row"><span class="bd-m">${badges.medal(b.level, b.glyph)}</span><div style="flex:1;min-width:0"><div class="kv" style="padding:0"><b>${esc(b.name)}</b><span class="muted" style="font-size:12px">${b.level ? esc(badges.levelName(b.level)) : "–"}</span></div>
+      <div class="muted" style="font-size:12.5px">${esc(b.fmt(b.value))}${b.need ? ` · ${esc(b.need)}` : ""}</div><div class="xpbar" style="height:6px;margin:4px 0"><i style="width:${Math.round(frac * 100)}%"></i></div><div class="muted" style="font-size:12px">${esc(goal)}</div></div></div>`; };
+  const once = `<div class="bd-once">${bd.once.map((o) => `<span class="${o.done ? "on" : ""}">${badges.medal(o.done ? 3 : 0, "star", 26)}${esc(o.name)}</span>`).join("")}</div>`;
+  return `<div class="card" id="bd"><h2>Odznaki</h2>${bd.sexKnown ? "" : '<div class="muted" style="font-size:12.5px;margin-bottom:8px">Progi siły zależą od płci: ustaw ją w Ja → Profil (do tego czasu użyte progi męskie).</div>'}
+    ${groups.map((g) => `<h3 style="margin:14px 0 6px">${esc(g.n)}</h3>${g.items.map(row).join("")}`).join("")}<h3 style="margin:14px 0 6px">Pierwsze kroki</h3>${once}</div>`;
 }
 export function bindMotivation(root, redraw) {
   const el = root.querySelector("#mot"); if (!el) return;
