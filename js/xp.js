@@ -1,7 +1,7 @@
 // XP, rangi i seria tygodni: liczone lokalnie, deterministycznie z treningow (usuniecie treningu cofa jego punkty).
 // Zasady jak w starej wersji: 20 XP za trening (max 2 dziennie), do 40 XP za cel tygodnia, +5 XP/tydz. serii (max +50),
-// kary za puste tygodnie (-30, -45, -60), zycowki +100 XP (5K, 10K, polmaraton, maraton, nowe 1RM raz na 30 dni), stare treningi max 2600 XP.
-export const P = { workout: 20, perDay: 2, weekGoal: 40, streakStep: 5, streakMax: 10, penalties: [30, 45, 60], pb: 100, pbCool: 30, histCap: 2600 };
+// kary za puste tygodnie (-30, -45, -60), zycowki +100 XP (5K, 10K, polmaraton, maraton, nowe 1RM raz na 30 dni), stare treningi max 2500 XP (dokladnie do rangi Weteran).
+export const P = { workout: 20, perDay: 2, weekGoal: 40, streakStep: 5, streakMax: 10, penalties: [30, 45, 60], pb: 100, pbCool: 30, histCap: 2500 };
 export const RANKS = [["Rekrut", 0], ["Praktykant", 400], ["Zawodnik", 1200], ["Weteran", 2500], ["Ekspert", 5000], ["Mistrz", 9000], ["Elita", 15000], ["Legenda", 25000]];
 const BUCKETS = { "5K": [4.9, 5.5, 5.0], "10K": [9.9, 10.8, 10.0], "Półmaraton": [21.0, 22.3, 21.0975], "Maraton": [42.0, 44.0, 42.195] };
 

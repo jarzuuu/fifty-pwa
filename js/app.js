@@ -167,7 +167,8 @@ async function renderJa(v) {
     <label for="bf">Tkanka tłuszczowa (% BF, opcjonalnie)</label><input id="bf" inputmode="decimal" value="${val(bd.bf)}" placeholder="np. 15">
     <button class="btn">Zapisz</button></form>
   ${await wyd.bodyHtml()}
-  ${await start.motivationHtml()}`)}
+  ${await start.motivationHtml()}
+  ${await start.ranksHtml()}`)}
   ${pane("wyd", "")}${pane("zdr", "")}
   ${pane("tren", await trener.settingsHtml())}
   ${pane("konto", `${await importer.cardHtml()}

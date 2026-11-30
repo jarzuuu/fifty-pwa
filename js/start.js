@@ -106,6 +106,22 @@ export async function motivationHtml() {
     <div class="kv"><span>Ten tydzień jako wolny<br><small class="muted">choroba, podróż: bez kary, seria zamrożona</small></span><button class="btn sec sm" style="width:auto;margin:0;padding:0 16px" data-ex>${ex ? "Cofnij" : "Oznacz"}</button></div>
     <div class="kv"><span>XP liczone od</span><b>${plDate(res.start)}</b></div></div>`;
 }
+// ---- karta "Rangi": drabina od Legendy (gora) w dol, bieżaca ranga, punkty do nastepnej, zasady XP
+export async function ranksHtml() {
+  const p = await profile(), res = xp.compute({ workouts: await sync.list("workouts"), sets: await sync.list("workout_sets"), settings: p.settings || {} });
+  const lad = xp.RANKS.map(([n, th], i) => ({ n, th, i })).reverse(), last = xp.RANKS.length - 1;
+  const rows = lad.map((r) => { const cur = r.i === res.idx, locked = r.i === last, done = r.i < res.idx;
+    return `<div class="kv" style="${cur ? "background:#2B2E33;border-radius:10px;padding:8px 10px;margin:2px -10px" : "padding:6px 0"}"><span style="${done || cur ? "" : "opacity:.55"}">${cur ? "▶ " : done ? "✓ " : ""}<b>${esc(r.n)}</b>${locked ? ' <small class="muted">(wymaga odznak, wkrótce)</small>' : ""}</span><b style="${done || cur ? "" : "opacity:.55"}">${r.th.toLocaleString("pl-PL")} XP</b></div>`; }).join("");
+  const P = xp.P, ev = res.events.slice(0, 8).map((e) => `<div class="dx"><b>${plDate(e.date)}</b><span>${esc(e.label)} · ${e.pts > 0 ? "+" : ""}${e.pts} XP</span></div>`).join("");
+  return `<div class="card" id="rk"><h2>Rangi</h2>
+    <div class="kv"><span>Twoja ranga</span><b>${esc(res.rank)} · ${res.xp} XP</b></div>
+    <div class="xpbar" style="margin:6px 0"><i style="width:${Math.round(res.frac * 100)}%"></i></div>
+    <div class="muted" style="font-size:13px;margin-bottom:10px">${res.next ? `Do rangi ${esc(res.next[0])}: ${res.toNext} XP` : "Najwyższa ranga"}</div>
+    ${rows}
+    <details style="margin-top:12px"><summary><b>Jak zdobywać punkty</b></summary><div class="muted" style="font-size:13px;line-height:1.5;margin-top:6px">
+      • ${P.workout} XP za trening (maks. ${P.perDay} dziennie), rekreacja nie liczy się.<br>• Do ${P.weekGoal} XP za cel tygodnia, +${P.streakStep} XP za każdy tydzień serii (maks. +${P.streakStep * P.streakMax}).<br>• Życiówka na 5K, 10K, półmaratonie, maratonie i nowe 1RM: +${P.pb} XP (1RM raz na ${P.pbCool} dni na ćwiczenie).<br>• Tydzień bez treningu: −${P.penalties.join(", −")} XP (kolejne z rzędu); kara nie zrzuca poniżej zdobytej rangi. Tydzień oznaczony jako wolny nie karze.<br>• Treningi sprzed założenia konta (wczytana historia) dają łącznie maksymalnie ${P.histCap} XP, czyli dokładnie rangę Weteran.</div></details>
+    ${ev ? `<h3 style="margin:14px 0 4px">Ostatnie punkty</h3>${ev}` : ""}</div>`;
+}
 export function bindMotivation(root, redraw) {
   const el = root.querySelector("#mot"); if (!el) return;
   el.onclick = async (e) => {

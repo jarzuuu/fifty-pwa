@@ -63,3 +63,14 @@ export function predictionSources(own, runsAll, runsRecent) {
 }
 export const hrmaxCandidates = (ws, todayIso, days = 365) => { const t0 = Date.parse(todayIso) - days * 864e5; return ws.filter((w) => w.max_hr > 120 && Date.parse(w.workout_date) >= t0).sort((a, b) => b.max_hr - a.max_hr).slice(0, 5).map((w) => ({ bpm: +w.max_hr, date: w.workout_date, sport: w.sport })); };
 export function hrmaxProposal(c) { if (!c.length) return null; const top = c[0].bpm, close = c.filter((x) => top - x.bpm <= 3); return { bpm: top, why: close.length >= 2 ? `potwierdzone: ${close.length} treningi w zakresie ${top - 3}-${top} bpm` : "pojedynczy odczyt (czujnik na nadgarstku bywa zawyżony)" + (c[1] ? `; kolejny najwyższy: ${c[1].bpm} bpm` : "") }; }
+
+// ---- szacowanie LTHR (prog mleczanowy w tetnie). Zaden wzor nie jest pomiarem (blad zwykle 5-8 bpm); pokazujemy kilka metod obok siebie.
+// 1) % HRmax: 85-91% (91% to gorna granica dla wytrenowanych, stad zawyzone wyniki); 2) rezerwa tetna (Karvonen): spoczynkowe + 80-85% (HRmax - spoczynkowe);
+// 3) test terenowy Friela: srednie tetno z 20 min maksymalnego wysilku x 0,95 (dane: najwyzsze h20 z biegow >= 20 min).
+export function lthrEstimates({ hrmax, rest, h20 }) {
+  const out = [];
+  if (hrmax > 0) out.push({ k: "pct", name: "% HRmax (85–91%)", lo: Math.round(hrmax * 0.85), hi: Math.round(hrmax * 0.91), note: "91% to górna granica; typowo 85–90%" });
+  if (hrmax > 0 && rest > 0 && hrmax > rest) out.push({ k: "hrr", name: "Rezerwa tętna (Karvonen 80–85%)", lo: Math.round(rest + 0.8 * (hrmax - rest)), hi: Math.round(rest + 0.85 * (hrmax - rest)), note: `tętno spoczynkowe ${Math.round(rest)} bpm` });
+  if (h20 > 0) out.push({ k: "h20", name: "Z Twoich biegów (20 min × 0,95)", lo: Math.round(h20 * 0.95), hi: Math.round(h20 * 0.95), note: `najwyższe śr. tętno z 20 min biegu: ${h20} bpm; zaniżone, jeśli nie biegłeś na maksa` });
+  return out;
+}
