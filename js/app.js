@@ -3,6 +3,7 @@ import * as db from "./idb.js";
 import * as sync from "./sync.js";
 import * as rj from "./rejestruj.js";
 import * as start from "./start.js";
+import * as aia from "./aiaccess.js";
 import * as postepy from "./postepy.js";
 import * as trener from "./trener.js";
 import * as plany from "./plany.js";
@@ -170,7 +171,7 @@ async function renderJa(v) {
   ${await start.motivationHtml()}`)}
   ${pane("rangi", "")}
   ${pane("wyd", "")}${pane("zdr", "")}
-  ${pane("tren", await trener.settingsHtml())}
+  ${pane("tren", aia.html() + await trener.settingsHtml())}
   ${pane("konto", `${await importer.cardHtml()}
   <div class="card"><h2>Konto</h2><div class="kv"><span>E-mail</span><b>${esc(api.getSession()?.user?.email)}</b></div>
     <button class="btn sec" id="lo">Wyloguj</button></div>
@@ -178,8 +179,8 @@ async function renderJa(v) {
   <div class="card" id="diag"></div>`)}`;
   wyd.ensureUi();
   const show = async (k) => { jaSub = k; v.querySelectorAll("#jsub button").forEach((x) => x.classList.toggle("on", x.dataset.k === k)); JA_TABS.forEach(([t]) => { const e = v.querySelector("#j_" + t); if (e) e.hidden = t !== k; });
-    if (k === "rangi") v.querySelector("#j_rangi").innerHTML = await start.ranksHtml(); if (k === "wyd") await wyd.render(v.querySelector("#j_wyd"), toast); if (k === "zdr") await zdr.render(v.querySelector("#j_zdr"), toast); };
-  v.querySelectorAll("#jsub button").forEach((b) => (b.onclick = () => show(b.dataset.k))); if (jaSub === "wyd" || jaSub === "zdr" || jaSub === "rangi") show(jaSub);
+    if (k === "tren") aia.load(v, toast); if (k === "rangi") v.querySelector("#j_rangi").innerHTML = await start.ranksHtml(); if (k === "wyd") await wyd.render(v.querySelector("#j_wyd"), toast); if (k === "zdr") await zdr.render(v.querySelector("#j_zdr"), toast); };
+  v.querySelectorAll("#jsub button").forEach((b) => (b.onclick = () => show(b.dataset.k))); if (["wyd", "zdr", "rangi", "tren"].includes(jaSub)) show(jaSub);
   start.bindMotivation(v, () => renderJa(v)); trener.bindSettings(v, () => renderJa(v), toast); importer.bindCard($("#imp"), toast);
   $("#lkb").onclick = async () => { const on = !(await db.getMeta("lockscreen")); await db.setMeta("lockscreen", on); rj.setLock(on); renderJa(v); };
   $("#pf").onsubmit = async (ev) => {

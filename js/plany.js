@@ -111,7 +111,7 @@ function bind(view, act, prop) {
   const run = async (label, fn) => {
     if (busy) return; if (!navigator.onLine) { info.textContent = "Trener potrzebuje internetu."; return; }
     busy = true; info.textContent = label + " (to potrwa do minuty)…"; view.querySelectorAll("button").forEach((b) => (b.disabled = true));
-    try { const r = await fn(); await db.setMeta("macroprop", { laid: r.laid, at: Date.now() }); note = `Zapytań dziś: ${r.used}/${r.cap}`; }
+    try { const r = await fn(); await db.setMeta("macroprop", { laid: r.laid, at: Date.now() }); note = (r.cap ? `Zapytań dziś: ${r.used}/${r.cap}` : "Własny klucz Gemini"); }
     catch (e) { note = e.message || "Błąd"; }
     busy = false; render(view);
   };
@@ -133,7 +133,7 @@ function bindWeek(view, { monday, saved, wp }) {
   const run = async (label, fn) => {
     if (busy) return; if (!navigator.onLine) { info.textContent = "Trener potrzebuje internetu."; return; }
     busy = true; info.textContent = label + " (to potrwa do minuty)…"; view.querySelectorAll("button").forEach((b) => (b.disabled = true));
-    try { const r = await fn(); await db.setMeta("weekprop", { monday, plan: r.plan, loss: r.loss, at: Date.now() }); note = `Zapytań dziś: ${r.used}/${r.cap}`; }
+    try { const r = await fn(); await db.setMeta("weekprop", { monday, plan: r.plan, loss: r.loss, at: Date.now() }); note = (r.cap ? `Zapytań dziś: ${r.used}/${r.cap}` : "Własny klucz Gemini"); }
     catch (e) { note = e.message || "Błąd"; }
     busy = false; render(view);
   };

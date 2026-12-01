@@ -67,7 +67,7 @@ export function bindRec(root, redraw) {
   b.onclick = async () => {
     const i = root.querySelector("#ndi"); if (!navigator.onLine) { i.textContent = "Trener potrzebuje internetu."; return; }
     b.disabled = true; i.textContent = "Trener ocenia dzień…";
-    try { const r = await naDzis(); await redraw(); const n = root.querySelector("#ndi"); if (n) n.textContent = `Zapytań dziś: ${r.used}/${r.cap}`; }
+    try { const r = await naDzis(); await redraw(); const n = root.querySelector("#ndi"); if (n) n.textContent = (r.cap ? `Zapytań dziś: ${r.used}/${r.cap}` : "Własny klucz Gemini"); }
     catch (e) { i.textContent = e.message || "Błąd"; b.disabled = false; }
   };
 }

@@ -56,7 +56,7 @@ export function bindChat(root) {
     cc.insertAdjacentHTML("beforeend", `<div class="msg1 u">${esc(txt)}</div><div class="msg1 m" id="cw">Trener analizuje dane…</div>`); cc.scrollTop = cc.scrollHeight;
     try {
       const r = await coach.ask(txt); el.querySelector("#cw").outerHTML = `<div class="msg1 m">${md(r.text)}</div>`;
-      lastInfo = `Zapytań dziś: ${r.used}/${r.cap} · kontekst ok. ${Math.round(r.chars / 3.5 / 50) * 50} tokenów${r.applied.length ? " · 🧠 zapamiętano" : ""}`;
+      lastInfo = `${r.cap ? `Zapytań dziś: ${r.used}/${r.cap}` : "Własny klucz Gemini"} · kontekst ok. ${Math.round(r.chars / 3.5 / 50) * 50} tokenów${r.applied.length ? " · 🧠 zapamiętano" : ""}`;
     } catch (e) { el.querySelector("#cw").outerHTML = `<div class="msg1 m" style="color:var(--err)">${esc(e.message || "Błąd")}</div>`; lastInfo = ""; }
     busy = false; btn.disabled = false; info.innerHTML = infoHtml(true); cc.scrollTop = cc.scrollHeight;
   };
