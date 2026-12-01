@@ -169,8 +169,7 @@ async function drawStart() {
     </div>
     <div class="card"><h2>Cardio</h2>
       <div class="sports">${cardio.ORDER.map((k) => `<button data-a="cardio" data-sport="${k}"><img src="${ICON[k]}" alt="">${cardio.sportName(k)}</button>`).join("")}<button data-a="other"><img src="assets/sport_other.svg" alt="">Własny sport</button></div>
-      <div class="muted" style="font-size:13px;margin-top:10px">Rekreacja, trening albo zawody. Wpis ciągły lub z interwałami (triathlon z T1 i T2). Data domyślnie dzisiejsza, można wpisać zaległy trening.</div></div>
-    <div class="card"><h2>Ostatnie treningi</h2>${ws.length ? ws.slice(0, 15).map((w) => `<div class="kv hist"><span><img class="hi" src="${ICON[w.sport] || "assets/sport_other.svg"}" alt=""><b>${plDate(w.workout_date)}</b><br><small class="muted">${esc(line(w))}${w.rpe ? " · RPE " + w.rpe : ""}</small></span><button class="ghost" data-a="edw" data-id="${w.id}" aria-label="Edytuj">✎</button><button class="ghost" data-a="delw" data-id="${w.id}" aria-label="Usuń">🗑</button></div>`).join("") : '<div class="muted">Jeszcze nic. Zacznij pierwszy trening.</div>'}</div>`;
+      <div class="muted" style="font-size:13px;margin-top:10px">Rekreacja, trening albo zawody. Wpis ciągły lub z interwałami (triathlon z T1 i T2). Data domyślnie dzisiejsza, można wpisać zaległy trening.</div></div>`;
 }
 
 function setRow(si, s, p) {

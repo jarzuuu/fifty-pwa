@@ -121,7 +121,7 @@ async function afterLogin() {
 
 // ---------------------------------------------------------------- ekran glowny
 async function showMain() {
-  $("#app").innerHTML = `<div class="top"><img src="assets/napis.svg" alt="Fifty"><div id="chip" class="chip"><i></i></div></div>
+  $("#app").innerHTML = `<div class="top"><div class="brand"><img class="bl" src="assets/logo.svg" alt=""><div><img class="bn" src="assets/napis.svg" alt="Fifty"><div class="bt">Balans w każdym ruchu</div></div></div><div id="chip" class="chip"><i></i></div></div>
     <main id="view"></main>
     <div id="bar" class="bar" hidden></div>
     <nav><div class="in">${TABS.map(([k, n]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}"><svg viewBox="0 0 24 24">${I[k]}</svg>${n}</button>`).join("")}</div></nav>`;

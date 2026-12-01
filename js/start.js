@@ -43,9 +43,8 @@ export async function render(view) {
   const name = p.display_name ? `<h1>Cześć, ${esc(p.display_name)}</h1>` : "<h1>Start</h1>";
   view.innerHTML = `${name}
   <div class="card streak"><div class="ring"><b>${res.streak}</b><small>TYGODNI</small></div><div class="days">${days}</div></div>
-  <div class="card"><div class="kv"><span>Ranga</span><b>${esc(res.rank)} · ${res.xp} XP</b></div>
-    <div class="xpbar"><i style="width:${Math.round(res.frac * 100)}%"></i></div>
-    <div class="muted" style="font-size:13px;margin-top:6px">${res.next ? `Do rangi ${esc(res.next[0])}: ${res.toNext} XP` : "Najwyższa ranga"}</div>
+  <div class="card"><div class="kv" style="align-items:center"><span style="display:flex;align-items:center;gap:10px"><span style="width:34px;height:34px;display:inline-flex">${badges.rankEmblem(res.idx, "on", 34)}</span><b style="font-size:18px">${esc(res.rank)}</b></span><b>${res.xp} XP</b></div>
+    <div class="muted" style="font-size:13px;margin-top:6px">${res.next ? `Do ${esc(res.next[0])}: ${res.toNext} XP` : "Najwyższa ranga"}</div>
     <div class="kv" style="margin-top:8px"><span>Cel tygodnia</span><b>${res.weekDone}/${res.target} treningów</b></div>
     <div class="kv"><span>XP w tym tygodniu</span><b>${res.xpWeek >= 0 ? "+" : ""}${res.xpWeek}</b></div></div>
   ${ready.readyHtml(ready.metrics(await sync.list("daily_metrics"), ws))}

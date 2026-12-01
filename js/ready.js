@@ -14,11 +14,12 @@ const loadOf = (w) => (+w.duration_min || 0) * (+w.rpe || (w.category === "rekre
 export function metrics(dm, ws, todayDn = xp.todayDn()) {
   const rows = dm.filter((d) => d.day && xp.dn(d.day) <= todayDn).sort((a, b) => (a.day < b.day ? -1 : 1));
   const recent = rows.filter((d) => xp.dn(d.day) >= todayDn - 2), base = rows.filter((d) => xp.dn(d.day) < todayDn - 2 && xp.dn(d.day) >= todayDn - 31);
-  const last = (k) => { for (let i = recent.length - 1; i >= 0; i--) if (recent[i][k] != null) return { v: +recent[i][k], day: recent[i].day }; return null; };
+  const wide = rows.filter((d) => xp.dn(d.day) >= todayDn - 6);   // HRV bywa przysylany z opoznieniem: szukamy do 7 dni wstecz
+  const last = (k) => { const src = k === "hrv" ? wide : recent; for (let i = src.length - 1; i >= 0; i--) if (src[i][k] != null) return { v: +src[i][k], day: src[i].day }; return null; };
   const out = {};
   for (const [key, k, unit] of [["hrv", "hrv", "ms"], ["rhr", "resting_hr", "bpm"], ["sleep", "sleep_min", "min"]]) {
     const cur = last(k), bs = base.map((d) => d[k]).filter((x) => x != null), n = bs.length;
-    out[key] = cur ? { v: cur.v, day: cur.day, unit, base: n >= 5 ? r1(med(bs)) : null, n } : null;
+    out[key] = cur ? { v: cur.v, day: cur.day, ago: todayDn - xp.dn(cur.day), unit, base: n >= 5 ? r1(med(bs)) : null, n } : null;
   }
   const inDays = (a, b) => ws.filter((w) => { const d = xp.dn(w.workout_date); return d >= todayDn - b && d <= todayDn - a; });
   const acute = inDays(0, 6).reduce((s, w) => s + loadOf(w), 0), prev = [inDays(7, 13), inDays(14, 20), inDays(21, 27)].map((l) => l.reduce((s, w) => s + loadOf(w), 0));
@@ -39,9 +40,10 @@ function level(key, m) {
 }
 const fmtSleep = (min) => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")} min`;
 export function readyHtml(M) {
-  const row = (label, key, fmt) => { const m = M[key]; if (!m) return `<div class="kv"><span>${label}</span><b class="muted">brak danych</b></div>`;
+  const row = (label, key, fmt) => { const m = M[key]; if (!m) return `<div class="kv"><span>${label}</span><b class="muted">${key === "hrv" ? "brak w ostatnich 7 dniach" : "brak danych"}</b></div>`;
     const dlt = m.base != null ? ` <small class="muted">(norma ${key === "sleep" ? fmtSleep(m.base) : m.base}${key === "sleep" ? "" : " " + m.unit}, ${m.v - m.base >= 0 ? "+" : ""}${key === "sleep" ? Math.round(m.v - m.base) + " min" : r1(m.v - m.base)})</small>` : ` <small class="muted">(za mało danych na normę)</small>`;
-    return `<div class="kv"><span>${dot(level(key, m))}${label}</span><b>${fmt(m)}${dlt}</b></div>`; };
+    const old = m.ago > 0 ? ` <small class="muted">[sprzed ${m.ago} dn.]</small>` : "";
+    return `<div class="kv"><span>${dot(level(key, m))}${label}</span><b>${fmt(m)}${old}${dlt}</b></div>`; };
   const L = M.load, noWell = !M.hrv && !M.rhr && !M.sleep;
   return `<div class="card" id="ready"><h2>Gotowość</h2>${noWell ? '<div class="muted" style="font-size:13px;margin-bottom:6px">Sen, HRV i tętno spoczynkowe pojawią się po imporcie z Intervals (karta Import w Ja).</div>' : ""}
     ${row("HRV", "hrv", (m) => m.v + " ms")}${row("Tętno spoczynkowe", "rhr", (m) => m.v + " bpm")}${row("Sen", "sleep", (m) => fmtSleep(m.v))}
