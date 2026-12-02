@@ -97,7 +97,12 @@ function showAuth(mode = "in", note = "") {
       <label for="pw">Hasło</label><input id="pw" type="password" autocomplete="${mode === "in" ? "current-password" : "new-password"}" required minlength="6">
       <button class="btn" id="ab">${mode === "in" ? "Zaloguj" : "Załóż konto"}</button>
       <div class="msg ${note && note.ok ? "ok" : ""}" id="am">${esc(note && note.t || "")}</div>
+      ${mode === "in" ? '<button type="button" class="link" id="fp">Nie pamiętam hasła</button>' : ""}
     </form></div>`;
+  const fp = document.querySelector("#fp");
+  if (fp) fp.onclick = async () => { const email = $("#em").value.trim(), msg = $("#am"); msg.className = "msg";
+    if (!email) { msg.textContent = "Wpisz swój e-mail, a wyślemy link do ustawienia nowego hasła."; return; }
+    fp.disabled = true; try { await api.recover(email); msg.className = "msg ok"; msg.textContent = "Jeśli konto istnieje, wysłaliśmy e-mail z linkiem. Sprawdź też folder ze spamem."; } catch (e) { msg.textContent = e.message; } fp.disabled = false; };
   document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => showAuth(b.dataset.m)));
   $("#af").onsubmit = async (ev) => {
     ev.preventDefault();
@@ -111,6 +116,13 @@ function showAuth(mode = "in", note = "") {
       await afterLogin();
     } catch (e) { msg.textContent = e.message; btn.disabled = false; }
   };
+}
+function showReset(r) {
+  $("#app").innerHTML = `<div class="auth"><img class="logo" src="assets/logo.svg" alt=""><img class="napis" src="assets/napis.svg" alt="Fifty"><div class="tag">Nowe hasło</div>
+    <form class="card" id="rf" style="width:100%"><label for="np">Nowe hasło (min. 6 znaków)</label><input id="np" type="password" autocomplete="new-password" required minlength="6"><label for="np2">Powtórz hasło</label><input id="np2" type="password" autocomplete="new-password" required minlength="6">
+    <button class="btn" id="rb">Ustaw hasło i zaloguj</button><div class="msg" id="rm"></div></form></div>`;
+  $("#rf").onsubmit = async (ev) => { ev.preventDefault(); const msg = $("#rm"), b = $("#rb"); if ($("#np").value !== $("#np2").value) { msg.textContent = "Hasła nie są takie same."; return; }
+    b.disabled = true; try { await api.finishRecovery(r, $("#np").value); await afterLogin(); } catch (e) { msg.textContent = e.message; b.disabled = false; } };
 }
 async function afterLogin() {
   const uid = api.userId();
@@ -224,5 +236,6 @@ window.addEventListener("fifty:loggedout", async () => { await db.wipe(); showAu
   registerSW();
   try { await db.open(); } catch (e) { $("#app").innerHTML = '<div class="auth"><div class="msg">Nie można otworzyć pamięci aplikacji. Wyłącz tryb prywatny przeglądarki.</div></div>'; return; }
   try { navigator.storage?.persist?.(); } catch (e) {}
+  const rec = api.takeRecovery(); if (rec) { showReset(rec); return; }
   if (api.getSession()) { await showMain(); sync.start(); autoImport(); } else showAuth();
 })();
