@@ -38,21 +38,25 @@ select,textarea{width:100%;border-radius:12px;border:1px solid var(--line);backg
 
 const infoHtml = (has) => esc(lastInfo) + (has ? `${lastInfo ? " · " : ""}<a href="#" id="cx" style="color:var(--blue)">wyczyść rozmowę</a>` : "");
 // ---------------- czat (Start)
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* brak pamieci */ } };
 export async function chatHtml() {
   css(); const h = await coach.getChat();
   const msgs = h.slice(-8).map((m) => `<div class="msg1 ${m.role === "user" ? "u" : "m"}">${m.role === "user" ? esc(m.content) : md(m.content)}</div>`).join("");
   const sug = h.length ? "" : `<div class="tsug">${["Jak wyglądał mój ostatni tydzień?", "Co zrobić dziś?", "Czy zdążę z celami?"].map((q) => `<button data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>`;
-  return `<div class="card" id="coach"><h2>Trener AI</h2><div class="chat" id="cc">${msgs}</div>${sug}
+  const open = lsGet("fifty_coach") === "1" || !h.length;
+  return `<div class="card" id="coach"><div class="fh"><h2 style="margin:0;flex:1">Trener AI</h2>${h.length ? `<button class="link" id="chtg" aria-expanded="${open}">${open ? "Ukryj rozmowę ▴" : `Rozmowa (${h.length}) ▾`}</button>` : ""}</div><div class="chat" id="cc"${open ? "" : " hidden"} style="margin-top:10px">${msgs}</div>${sug}
     <div class="sendrow"><input id="cq" placeholder="Zapytaj trenera…" enterkeyhint="send" autocomplete="off"><button class="btn" id="cs">Wyślij</button></div>
     <div class="tinfo" id="ci">${infoHtml(h.length > 0)}</div></div>`;
 }
 export function bindChat(root) {
   const el = root.querySelector("#coach"); if (!el) return; const cc = el.querySelector("#cc"), inp = el.querySelector("#cq"), btn = el.querySelector("#cs"), info = el.querySelector("#ci");
+  const tg = el.querySelector("#chtg"), setOpen = (o) => { cc.hidden = !o; lsSet("fifty_coach", o ? "1" : "0"); if (tg) { tg.setAttribute("aria-expanded", o); tg.textContent = o ? "Ukryj rozmowę ▴" : `Rozmowa (${cc.querySelectorAll(".msg1").length}) ▾`; } if (o) cc.scrollTop = cc.scrollHeight; };
+  if (tg) tg.onclick = () => setOpen(cc.hidden);
   cc.scrollTop = cc.scrollHeight;
   const send = async (txt) => {
     txt = String(txt || "").trim(); if (!txt || busy) return;
     if (!navigator.onLine) { info.innerHTML = "Trener potrzebuje internetu."; return; }
-    busy = true; btn.disabled = true; inp.value = ""; el.querySelector(".tsug")?.remove();
+    busy = true; btn.disabled = true; inp.value = ""; el.querySelector(".tsug")?.remove(); if (cc.hidden) setOpen(true);
     cc.insertAdjacentHTML("beforeend", `<div class="msg1 u">${esc(txt)}</div><div class="msg1 m" id="cw">Trener analizuje dane…</div>`); cc.scrollTop = cc.scrollHeight;
     try {
       const r = await coach.ask(txt); el.querySelector("#cw").outerHTML = `<div class="msg1 m">${md(r.text)}</div>`;

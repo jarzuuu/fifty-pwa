@@ -109,3 +109,16 @@ label.chk{display:flex;gap:10px;align-items:flex-start;margin:12px 0 4px;font-si
 .top .brand{display:flex;align-items:center;gap:10px}.top img.bl{height:42px}.top img.bn{height:24px;display:block}.top .bt{color:var(--mut);font-size:11px;letter-spacing:1.2px;margin-top:3px}
 .sw{position:relative;display:inline-block;width:46px;height:26px}.sw input{opacity:0;width:0;height:0}.sw i{position:absolute;inset:0;background:#3A3F47;border-radius:99px;transition:.2s}.sw i:before{content:'';position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+i{background:#4FA8E3}.sw input:checked+i:before{transform:translateX(20px)}
 .link{background:none;border:0;color:var(--blue);padding:12px 0 0;font-size:14px;text-align:center;width:100%}#jsub{overscroll-behavior-x:contain}nav{width:100%;box-sizing:border-box;transform:translateZ(0)}
+/* etap 18: znajomi, zwijane sekcje */
+.fh{display:flex;align-items:center;gap:12px}.fbtn{width:100%;background:none;border:0;color:inherit;text-align:left;padding:0;font:inherit;cursor:pointer}
+.fm{flex:1;min-width:0;display:flex;flex-direction:column}.fm small,.mut{color:var(--mut);font-size:13px}.fem{width:34px;height:34px;display:inline-flex}
+.fs{font-weight:700;color:#facc15;font-size:14px;white-space:nowrap}.chev{color:var(--mut);font-size:18px}
+.fr{border-top:1px solid var(--line);padding:12px 0 6px;margin-top:12px}.fe{font-size:14px;margin:8px 0 6px 46px}.fe span{color:var(--mut)}
+.fb{display:flex;gap:5px;align-items:center;margin-left:46px;padding-bottom:4px;flex-wrap:nowrap;overflow:hidden}.plus{color:var(--mut);font-size:13px;margin-left:2px;white-space:nowrap}
+.mutl{text-align:center;margin-top:8px}
+.fd{margin:10px 0 4px 46px}.fdt{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.5px;margin:10px 0 4px}.fdm{display:flex;flex-wrap:wrap;gap:10px}.fdb{display:flex;flex-direction:column;align-items:center;width:64px;text-align:center}.fdb small{font-size:10.5px;color:var(--mut);line-height:1.15}
+.code{font:700 26px ui-monospace,monospace;letter-spacing:3px;text-align:center;background:#1D2025;border-radius:12px;padding:14px;margin:8px 0;color:var(--blue)}
+.row2{display:flex;gap:10px;align-items:center}.row2>*{flex:1}.tg{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between}details.fold>summary::-webkit-details-marker{display:none}details.fold>summary h2{margin:0}details.fold>summary:after{content:"▾";color:var(--mut)}details.fold[open]>summary:after{content:"▴"}details.fold[open]>summary{margin-bottom:12px}
+.chat[hidden]{display:none}
+#chtg{width:auto;padding:4px 0}

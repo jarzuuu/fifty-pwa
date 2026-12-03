@@ -2,6 +2,7 @@ import * as api from "./api.js";
 import * as db from "./idb.js";
 import * as sync from "./sync.js";
 import * as rj from "./rejestruj.js";
+import * as friends from "./friends.js";
 import * as start from "./start.js";
 import * as aia from "./aiaccess.js";
 import * as postepy from "./postepy.js";
@@ -139,7 +140,7 @@ async function showMain() {
     <div id="bar" class="bar" hidden></div>
     <nav><div class="in">${TABS.map(([k, n]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}"><svg viewBox="0 0 24 24">${I[k]}</svg>${n}</button>`).join("")}</div></nav>`;
   document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => go(b.dataset.t)));
-  paintChip(); await rj.init(go); rj.mountBar(go); await renderTab();
+  paintChip(); await rj.init(go); rj.mountBar(go); await renderTab(); friends.autoRedeem(toast);
 }
 async function go(t) {
   tab = t; history.replaceState(null, "", "#" + t);
@@ -165,8 +166,9 @@ async function renderTab() {
 // ---------------------------------------------------------------- Ja
 const LK_HTML = `<h2>Eksperyment</h2><div class="kv"><span>Przerwa na ekranie blokady i pasku powiadomień<br><small class="muted">odtwarza cichy dźwięk, żeby Android pokazał kontrolki; ▶▶ = zaznacz następną serię ✓</small></span><button class="btn sec sm" style="width:auto;margin:0;padding:0 16px" id="lkb">${(await db.getMeta("lockscreen")) ? "Wyłącz" : "Włącz"}</button></div>`;
 let jaSub = "profil";
-const JA_TABS = [["profil", "Profil"], ["rangi", "Rangi"], ["wyd", "Wydolność"], ["zdr", "Zdrowie"], ["tren", "Trener"], ["konto", "Konto"]];
+const JA_TABS = [["profil", "Profil"], ["rangi", "Rangi"], ["wyd", "Wydolność"], ["zdr", "Zdrowie"], ["tren", "Trener"], ["zn", "Znajomi"], ["konto", "Konto"]];
 async function renderJa(v) {
+  try { if (sessionStorage.getItem("fifty_ja") === "friends") { jaSub = "zn"; sessionStorage.removeItem("fifty_ja"); } } catch { /* ignoruj */ }
   const uid = api.userId(), p = (await db.get("profiles", uid)) || {}, bd = wyd.bodyOf(p);
   const val = (x) => esc(x ?? "");
   const pane = (k, html) => `<div id="j_${k}"${jaSub === k ? "" : " hidden"}>${html}</div>`;
@@ -184,6 +186,7 @@ async function renderJa(v) {
   ${pane("rangi", "")}
   ${pane("wyd", "")}${pane("zdr", "")}
   ${pane("tren", aia.html() + await trener.settingsHtml())}
+  ${pane("zn", friends.jaShell())}
   ${pane("konto", `${await importer.cardHtml()}
   <div class="card"><h2>Konto</h2><div class="kv"><span>E-mail</span><b>${esc(api.getSession()?.user?.email)}</b></div>
     <button class="btn sec" id="lo">Wyloguj</button></div>
@@ -191,8 +194,8 @@ async function renderJa(v) {
   <div class="card" id="diag"></div>`)}`;
   wyd.ensureUi();
   const show = async (k) => { jaSub = k; v.querySelectorAll("#jsub button").forEach((x) => x.classList.toggle("on", x.dataset.k === k)); JA_TABS.forEach(([t]) => { const e = v.querySelector("#j_" + t); if (e) e.hidden = t !== k; });
-    if (k === "tren") aia.load(v, toast); if (k === "rangi") v.querySelector("#j_rangi").innerHTML = await start.ranksHtml(); if (k === "wyd") await wyd.render(v.querySelector("#j_wyd"), toast); if (k === "zdr") await zdr.render(v.querySelector("#j_zdr"), toast); };
-  v.querySelectorAll("#jsub button").forEach((b) => (b.onclick = () => show(b.dataset.k))); if (["wyd", "zdr", "rangi", "tren"].includes(jaSub)) show(jaSub);
+    if (k === "tren") aia.load(v, toast); if (k === "zn") friends.jaLoad(v, toast); if (k === "rangi") v.querySelector("#j_rangi").innerHTML = await start.ranksHtml(); if (k === "wyd") await wyd.render(v.querySelector("#j_wyd"), toast); if (k === "zdr") await zdr.render(v.querySelector("#j_zdr"), toast); };
+  v.querySelectorAll("#jsub button").forEach((b) => (b.onclick = () => show(b.dataset.k))); if (["wyd", "zdr", "rangi", "tren", "zn"].includes(jaSub)) show(jaSub);
   start.bindMotivation(v, () => renderJa(v)); trener.bindSettings(v, () => renderJa(v), toast); importer.bindCard($("#imp"), toast);
   $("#lkb").onclick = async () => { const on = !(await db.getMeta("lockscreen")); await db.setMeta("lockscreen", on); rj.setLock(on); renderJa(v); };
   $("#pf").onsubmit = async (ev) => {
@@ -236,6 +239,7 @@ window.addEventListener("fifty:loggedout", async () => { await db.wipe(); showAu
   registerSW();
   try { await db.open(); } catch (e) { $("#app").innerHTML = '<div class="auth"><div class="msg">Nie można otworzyć pamięci aplikacji. Wyłącz tryb prywatny przeglądarki.</div></div>'; return; }
   try { navigator.storage?.persist?.(); } catch (e) {}
+  friends.takeInviteParam();
   const rec = api.takeRecovery(); if (rec) { showReset(rec); return; }
   if (api.getSession()) { await showMain(); sync.start(); autoImport(); } else showAuth();
 })();

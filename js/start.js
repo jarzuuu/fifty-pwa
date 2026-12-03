@@ -10,6 +10,7 @@ import * as ready from "./ready.js";
 import * as detail from "./detail.js";
 import * as badges from "./badges.js";
 import * as other from "./other.js";
+import * as friends from "./friends.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2))).replace(".", ",");
@@ -34,7 +35,7 @@ async function xpState(ws, ss, p) {
 export async function render(view) {
   const [ws, ss, p] = await Promise.all([sync.list("workouts"), sync.list("workout_sets"), profile()]);
   if (!(p.settings && p.settings.xp && p.settings.xp.start_date)) { await saveXp((x) => { x.start_date = xp.iso(xp.todayDn()); }); return render(view); }
-  const { res } = await xpState(ws, ss, p);
+  const st = await xpState(ws, ss, p), { res } = st;
   const today = xp.todayDn(), mon = xp.monday(today);
   const byDay = new Map(); for (const w of ws) { const d = xp.dn(w.workout_date); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(w); }
   const days = DAYS.map((l, i) => { const d = mon + i, list = byDay.get(d) || [], dd = Number(xp.iso(d).slice(8));
@@ -49,10 +50,12 @@ export async function render(view) {
     <div class="kv"><span>XP w tym tygodniu</span><b>${res.xpWeek >= 0 ? "+" : ""}${res.xpWeek}</b></div></div>
   ${ready.readyHtml(ready.metrics(await sync.list("daily_metrics"), ws))}
   ${ready.recHtml(await ready.todayRec(), true)}
+  ${await friends.startHtml()}
   ${await trener.chatHtml()}
   <div class="card"><h2>Ostatnie treningi</h2><div id="rl"></div></div>
-  <div class="card soon" style="padding:14px">Gotowość, „Na dziś” i plany dojdą w kolejnych etapach.</div>`;
-  trener.bindChat(view); ready.bindRec(view, () => render(view));
+`;
+  trener.bindChat(view); ready.bindRec(view, () => render(view)); ready.bindReady(view);
+  friends.startBind(view, { ...st, ws, ss, p }, () => { try { sessionStorage.setItem("fifty_ja", "friends"); } catch { /* ignoruj */ } document.querySelector('nav button[data-t="ja"]')?.click(); });
   await drawList(view, ws, ss);
 }
 

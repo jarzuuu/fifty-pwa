@@ -27,7 +27,7 @@ export function evaluate({ workouts, sets, daily, profile, xpTotal = 0, pbCount 
     const al = aliasSet(lf.ex); let best = 0, bestKg = 0, bw = 0;
     for (const s of sets) { if (!al.has(String(s.exercise || "").toLowerCase().trim())) continue; const kg = +s.weight_kg || 0, r = +s.reps || 0, d = wDate.get(s.workout_id); if (!(kg > 0 && r >= 1 && r <= 12 && d)) continue;
       const e1 = kg * (1 + r / 30), w = wAt(d); if (!w) continue; if (e1 / w > best) { best = e1 / w; bestKg = e1; bw = w; } }
-    const t = lf.t[sex]; out.push({ id: lf.id, group: "Siła", glyph: "lift", name: lf.name, tiers: t, value: best, level: level(best, t), unit: "× masa", fmt: (v) => fnum(v, 2) + "× masa" + (bestKg ? ` (1RM ≈ ${Math.round(bestKg)} kg)` : ""), fmtT: (x) => fnum(x, 2) + "×", need: !latest ? "uzupełnij wagę w Ja → Zdrowie" : "" });
+    const t = lf.t[sex]; out.push({ id: lf.id, group: "Siła", glyph: "lift", name: lf.name, tiers: t, value: best, level: level(best, t), kg: Math.round(bestKg), unit: "× masa", fmt: (v) => fnum(v, 2) + "× masa" + (bestKg ? ` (1RM ≈ ${Math.round(bestKg)} kg)` : ""), fmtT: (x) => fnum(x, 2) + "×", need: !latest ? "uzupełnij wagę w Ja → Zdrowie" : "" });
   }
   // ---- BIEG / ROWER / PŁYWANIE: najdłuższa sesja i km w miesiącu
   const sumBy = (sports, f) => { const m = new Map(); for (const w of ws) if (sports.includes(w.sport)) { const k = f(w); m.set(k, (m.get(k) || 0) + (+w.distance_km || 0)); } return Math.max(0, ...m.values()); };

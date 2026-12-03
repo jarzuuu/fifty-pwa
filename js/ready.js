@@ -45,11 +45,11 @@ export function readyHtml(M) {
     const old = m.ago > 0 ? ` <small class="muted">[sprzed ${m.ago} dn.]</small>` : "";
     return `<div class="kv"><span>${dot(level(key, m))}${label}</span><b>${fmt(m)}${old}${dlt}</b></div>`; };
   const L = M.load, noWell = !M.hrv && !M.rhr && !M.sleep;
-  return `<div class="card" id="ready"><h2>Gotowość</h2>${noWell ? '<div class="muted" style="font-size:13px;margin-bottom:6px">Sen, HRV i tętno spoczynkowe pojawią się po imporcie z Intervals (karta Import w Ja).</div>' : ""}
+  return `<details class="card fold" id="ready"${(() => { try { return localStorage.getItem("fifty_rdy") === "0" ? "" : " open"; } catch { return " open"; } })()}><summary><h2>Gotowość</h2></summary>${noWell ? '<div class="muted" style="font-size:13px;margin-bottom:6px">Sen, HRV i tętno spoczynkowe pojawią się po imporcie z Intervals (karta Import w Ja).</div>' : ""}
     ${row("HRV", "hrv", (m) => m.v + " ms")}${row("Tętno spoczynkowe", "rhr", (m) => m.v + " bpm")}${row("Sen", "sleep", (m) => fmtSleep(m.v))}
     <div class="kv"><span>${dot(level("load", L))}Obciążenie 7 dni</span><b>${L.acute} <small class="muted">(śr. 3 tyg. ${L.chronic}${L.ratio != null ? ", stosunek " + String(L.ratio).replace(".", ",") : ""})</small></b></div>
     <div class="kv"><span>Dni z rzędu z treningiem</span><b>${M.streakDays}</b></div>
-    <div class="muted" style="font-size:12px;margin-top:6px">Obciążenie = minuty × RPE (bez RPE: 5, rekreacja: 3). Kolor: zielony w normie, żółty uwaga, czerwony wyraźne odchylenie.</div></div>`;
+    <div class="muted" style="font-size:12px;margin-top:6px">Obciążenie = minuty × RPE (bez RPE: 5, rekreacja: 3). Kolor: zielony w normie, żółty uwaga, czerwony wyraźne odchylenie.</div></details>`;
 }
 
 // ---- Na dziś (AI, jedna odpowiedz na dzien, zapisywana w ai_recommendations)
@@ -92,3 +92,5 @@ export async function naDzis() {
   await sync.localSave("ai_recommendations", { ...(old || {}), kind: "na_dzis", day, content: { decyzja: j.decyzja, odpowiedz: j.odpowiedz, zmiana_sesji: j.zmiana_sesji || "" } });
   return { used, cap };
 }
+
+export function bindReady(root) { const d = root.querySelector("#ready"); if (d) d.addEventListener("toggle", () => { try { localStorage.setItem("fifty_rdy", d.open ? "1" : "0"); } catch { /* brak pamieci */ } }); }

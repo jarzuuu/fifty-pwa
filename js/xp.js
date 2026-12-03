@@ -89,3 +89,14 @@ export function compute({ workouts, sets, settings, today = todayDn(), legend = 
     streak, byKind, target: targetFor({ xp: xs }, mon), weekDone: Math.min(weekCnt.get(mon) || 0, 99), xpWeek: events.filter((e) => e[0] >= mon).reduce((a, e) => a + e[1], 0),
     events: events.slice(-15).reverse().map((e) => ({ date: iso(e[0]), pts: e[1], kind: e[2], label: e[3] })), start: iso(start) };
 }
+
+// najlepsze czasy biegowe (do karty znajomych): [{label, sec}] dla 5K / 10K / Polmaraton / Maraton
+export function pbsOf(workouts) {
+  const out = [];
+  for (const [label, [lo, hi, D]] of Object.entries(BUCKETS)) {
+    let best = null;
+    for (const w of workouts) { const km = Number(w.distance_km) || 0, dur = Number(w.duration_min) || 0; if (w.sport !== "run" || w.category === "rekreacja" || !(km >= lo && km <= hi) || !dur) continue; const t = (dur * 60 * D) / km; if (best === null || t < best) best = t; }
+    if (best !== null) out.push({ label, sec: Math.round(best) });
+  }
+  return out;
+}
