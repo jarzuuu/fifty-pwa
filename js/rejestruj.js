@@ -6,6 +6,9 @@ import { LIBRARY } from "./exercises.js";
 import * as cardio from "./cardio.js";
 import * as edit from "./edit.js";
 import * as other from "./other.js";
+import * as coach from "./coach.js";
+import * as week from "./week.js";
+import * as xp from "./xp.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -143,6 +146,24 @@ async function backToStart(msg) {
   if (msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 }
 
+
+// karta "Plan tygodnia": sesje z zatwierdzonego planu AI na biezacy tydzien (start jednym kliknieciem, ✓ gdy zrobione)
+async function planCard(ws) {
+  try {
+    const t = localDate(Date.now()), monday = xp.iso(xp.monday(xp.dn(t))), W = await coach.activeWeek(monday); if (!W || !W.plan) return "";
+    const sess = W.plan.sessions || [], mine = ws.filter((w) => w.workout_date >= monday && w.workout_date <= xp.iso(xp.dn(monday) + 6)), used = new Set(), DS = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"];
+    const rows = sess.map((x, i) => { const sp = week.sportOf(x.typ); if (!sp) return null; const d = week.dayOf(x), dayIso = d >= 0 ? xp.iso(xp.dn(monday) + d) : null;
+      const done = mine.some((w, k) => !used.has(k) && w.sport === sp && (!dayIso || w.workout_date === dayIso) && (used.add(k), true));
+      return { i, x, d, done }; }).filter(Boolean);
+    if (!rows.length) return "";
+    rows.sort((a, b) => (a.done - b.done) || ((a.d < 0 ? 9 : a.d) - (b.d < 0 ? 9 : b.d)));
+    const nm = (x) => String(x.nazwa || "").replace(/^[^:]{2,12}:\s*/, "");
+    return `<div class="card"><h2>Plan tygodnia</h2>${rows.map((r) => `<div class="kv hist"><button class="tplgo" data-a="plango" data-i="${r.i}"${r.done ? ' style="opacity:.55"' : ""}><img class="hi" src="${ICON[week.sportOf(r.x.typ)] || "assets/sport_other.svg"}" alt=""><b>${r.done ? "✓ " : ""}${esc(nm(r.x))}</b><br><small class="muted">${r.d >= 0 ? DS[r.d] + " " + xp.iso(xp.dn(monday) + r.d).slice(8) + "." + xp.iso(xp.dn(monday) + r.d).slice(5, 7) : "w tygodniu"}${r.done ? " · zrobione" : ""}</small></button></div>`).join("")}</div>`;
+  } catch { return ""; }
+}
+async function planGo(i) {
+  const t = localDate(Date.now()), W = await coach.activeWeek(xp.iso(xp.monday(xp.dn(t)))), x = W && (W.plan.sessions || [])[i], d = x && week.toTemplate(x); if (d) return launch(d);
+}
 const ICON = Object.fromEntries([["gym", "assets/sport_gym.svg"], ...cardio.ORDER.map((k) => [k, `assets/sport_${k}.svg`])]);
 async function drawStart() {
   const ws = (await sync.list("workouts")).sort((a, b) => ((b.started_at || b.workout_date) > (a.started_at || a.workout_date) ? 1 : -1));
@@ -161,7 +182,9 @@ async function drawStart() {
   const tpls = (await sync.list("favorite_templates")).sort((a, b) => (a.name || "").localeCompare(b.name || "", "pl"));
   const tplLine = (t) => { const d = t.data || {}; if (d.type === "gym") return `${(d.ex || []).length} ćw. · ${(d.ex || []).reduce((n, e) => n + e.sets.length, 0)} serii`;
     return cardio.sportName(d.sport) + (d.mode === "int" ? ` · ${d.reps ? d.reps.n + "×" + d.reps.size + (d.reps.unit === "t" ? "" : " m") : "interwały"}` : d.dist ? " · " + d.dist + " " + (cardio.SPORT[d.sport] || { u: "km" }).u : ""); };
+  const pc = await planCard(ws);
   rootEl.innerHTML = `<h1>Rejestruj</h1>
+    ${pc}
     ${tpls.length ? `<div class="card"><h2>Gotowe treningi</h2>${tpls.map((t) => `<div class="kv hist"><button class="tplgo" data-a="tplgo" data-id="${t.id}"><img class="hi" src="${ICON[(t.data || {}).type === "gym" ? "gym" : (t.data || {}).sport] || "assets/sport_other.svg"}" alt=""><b>${esc(t.name)}</b><br><small class="muted">${esc(tplLine(t))}</small></button><button class="ghost" data-a="tplmenu" data-id="${t.id}">⋯</button></div>`).join("")}</div>` : ""}
     <div class="card"><h2>Siłownia</h2>
       <button class="btn" data-a="new" style="margin-top:0">Zacznij pusty trening</button>
@@ -212,6 +235,7 @@ async function onClick(ev) {
   if (a === "cardio") return cardio.start(b.dataset.sport, rootEl, backToStart);
   if (a === "delw") return delWorkout(b.dataset.id);
   if (a === "edw") { const w = (await sync.list("workouts")).find((x) => x.id === b.dataset.id); if (w) edit.openEdit(w, () => backToStart()); return; }
+  if (a === "plango") return planGo(+b.dataset.i);
   if (a === "tplgo") return tplGo(b.dataset.id);
   if (a === "tplmenu") return tplMenu(b.dataset.id);
   if (!A) return;
