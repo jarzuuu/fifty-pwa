@@ -39,8 +39,17 @@ function level(key, m) {
   return m.v < 360 ? "err" : m.v < 420 ? "warn" : "ok";   // sen
 }
 const fmtSleep = (min) => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")} min`;
-export function readyHtml(M) {
-  const row = (label, key, fmt) => { const m = M[key]; if (!m) return `<div class="kv"><span>${label}</span><b class="muted">${key === "hrv" ? "brak w ostatnich 7 dniach" : "brak danych"}</b></div>`;
+const dmy = (iso) => iso.slice(8, 10) + "." + iso.slice(5, 7);
+// wskazowka, dlaczego brak HRV: wynik ostatniej synchronizacji z Intervals (h = res.hrv)
+function hrvWhy(h) {
+  if (!h) return "";
+  if (h.last) return `ostatnie HRV w Intervals: ${dmy(h.last)}`;
+  if (h.sdnn) return `Intervals ma tylko HRV typu SDNN (ostatnie ${dmy(h.sdnn)}), a Fifty używa rMSSD`;
+  if (h.well) return "Intervals nie dostaje HRV ze źródła (sprawdź synchronizację HRV w Health Sync)";
+  return "";
+}
+export function readyHtml(M, hrvInfo) {
+  const row = (label, key, fmt) => { const m = M[key]; if (!m) { const why = key === "hrv" ? hrvWhy(hrvInfo) : ""; return `<div class="kv"><span>${label}</span><b class="muted">${key === "hrv" ? "brak w ostatnich 7 dniach" : "brak danych"}${why ? `<br><small>${esc(why)}</small>` : ""}</b></div>`; }
     const dlt = m.base != null ? ` <small class="muted">(norma ${key === "sleep" ? fmtSleep(m.base) : m.base}${key === "sleep" ? "" : " " + m.unit}, ${m.v - m.base >= 0 ? "+" : ""}${key === "sleep" ? Math.round(m.v - m.base) + " min" : r1(m.v - m.base)})</small>` : ` <small class="muted">(za mało danych na normę)</small>`;
     const old = m.ago > 0 ? ` <small class="muted">[sprzed ${m.ago} dn.]</small>` : "";
     return `<div class="kv"><span>${dot(level(key, m))}${label}</span><b>${fmt(m)}${old}${dlt}</b></div>`; };

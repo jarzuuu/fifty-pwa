@@ -7,6 +7,7 @@ import * as cardio from "./cardio.js";
 import * as edit from "./edit.js";
 import * as other from "./other.js";
 import * as coach from "./coach.js";
+import * as aiq from "./aiquick.js";
 import * as week from "./week.js";
 import * as xp from "./xp.js";
 
@@ -185,6 +186,7 @@ async function drawStart() {
   const pc = await planCard(ws);
   rootEl.innerHTML = `<h1>Rejestruj</h1>
     ${pc}
+    ${aiq.cardHtml()}
     ${tpls.length ? `<div class="card"><h2>Gotowe treningi</h2>${tpls.map((t) => `<div class="kv hist"><button class="tplgo" data-a="tplgo" data-id="${t.id}"><img class="hi" src="${ICON[(t.data || {}).type === "gym" ? "gym" : (t.data || {}).sport] || "assets/sport_other.svg"}" alt=""><b>${esc(t.name)}</b><br><small class="muted">${esc(tplLine(t))}</small></button><button class="ghost" data-a="tplmenu" data-id="${t.id}">⋯</button></div>`).join("")}</div>` : ""}
     <div class="card"><h2>Siłownia</h2>
       <button class="btn" data-a="new" style="margin-top:0">Zacznij pusty trening</button>
@@ -235,6 +237,7 @@ async function onClick(ev) {
   if (a === "cardio") return cardio.start(b.dataset.sport, rootEl, backToStart);
   if (a === "delw") return delWorkout(b.dataset.id);
   if (a === "edw") { const w = (await sync.list("workouts")).find((x) => x.id === b.dataset.id); if (w) edit.openEdit(w, () => backToStart()); return; }
+  if (a.startsWith("aiq_")) return aiq.onAction(a, rootEl, { launch, toast, redraw: async () => { if (rootEl.querySelector("#aiqc")) await drawStart(); } });
   if (a === "plango") return planGo(+b.dataset.i);
   if (a === "tplgo") return tplGo(b.dataset.id);
   if (a === "tplmenu") return tplMenu(b.dataset.id);

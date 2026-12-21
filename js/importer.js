@@ -25,6 +25,16 @@ async function saveWellness(PW) {
   for (const { id, patch } of PW.patches) { const d = byId.get(id); if (d) await sync.localSave("daily_metrics", { ...d, ...patch }); }
 }
 
+// HRV z Intervals: zapewnia, ze kazdy dzien z HRV w Intervals ma je tez u nas (niezaleznie od mapowania), i zwraca diagnostyke:
+// ostatni dzien z HRV (rMSSD) i z HRV SDNN w Intervals. Nie nadpisuje istniejacych wartosci.
+async function healHrv(w) {
+  const rows = (Array.isArray(w) ? w : []).filter((x) => x && x.id), val = (x) => (x.hrv != null && +x.hrv > 0 ? +x.hrv : null);
+  const lastOf = (f) => rows.filter((x) => f(x) != null).map((x) => String(x.id).slice(0, 10)).sort().pop() || null;
+  const dm = await sync.list("daily_metrics"), byDay = new Map(dm.filter((d) => d.day).map((d) => [d.day, d]));
+  for (const x of rows) { const v = val(x), d = byDay.get(String(x.id).slice(0, 10)); if (v != null && d && d.hrv == null) await sync.localSave("daily_metrics", { ...d, hrv: Math.round(v * 10) / 10 }); }
+  return { last: lastOf(val), sdnn: lastOf((x) => (x.hrvSDNN != null && +x.hrvSDNN > 0 ? +x.hrvSDNN : null)), well: lastOf((x) => x.restingHR ?? x.sleepSecs ?? x.steps ?? null), days: rows.length };
+}
+
 // ---- Intervals
 export async function syncIntervals({ days, progress } = {}) {
   const c = await meta(); if (!c.aid || !c.key) throw new Error("Wpisz Athlete ID i klucz API z Intervals.");
@@ -41,9 +51,11 @@ export async function syncIntervals({ days, progress } = {}) {
     try { const d = await icu(c, "activity", "/" + need[i].a.id, { intervals: "true" }); const laps = core.compactLaps(d); if (laps.length) need[i].n.details = { ...(need[i].n.details || {}), laps }; } catch (e) { detErr++; } }
   const P = core.plan(list.map((x) => x.n), existing); await saveAll(P);
   let wel = 0;
-  try { p("Pobieram dane zdrowotne…"); const w = await icu(c, "athlete", "/wellness", { oldest: addDays(-days), newest: today() });
-    const PW = core.planWellness(core.fromIcuWellness(w), await sync.list("daily_metrics")); await saveWellness(PW); wel = PW.creates.length + PW.patches.length; } catch (e) { /* zdrowie opcjonalne */ }
-  const res = { ...P.stats, wellness: wel, checked: list.length, detErr, at: new Date().toISOString() };
+  let hrvInfo = null;
+  try { p("Pobieram dane zdrowotne…"); const w = await icu(c, "athlete", "/wellness", { oldest: addDays(-Math.max(days, 45)), newest: today() });
+    const PW = core.planWellness(core.fromIcuWellness(w), await sync.list("daily_metrics")); await saveWellness(PW); wel = PW.creates.length + PW.patches.length;
+    hrvInfo = await healHrv(w); } catch (e) { /* zdrowie opcjonalne */ }
+  const res = { ...P.stats, wellness: wel, checked: list.length, detErr, hrv: hrvInfo, at: new Date().toISOString() };
   c.last = today(); c.lastRes = res; await db.setMeta("icu", c); return res;
 }
 export async function autoSync() {                                 // raz dziennie po otwarciu aplikacji (online)

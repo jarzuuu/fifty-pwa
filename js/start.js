@@ -48,7 +48,7 @@ export async function render(view) {
     <div class="muted" style="font-size:13px;margin-top:6px">${res.next ? `Do ${esc(res.next[0])}: ${res.toNext} XP` : "Najwyższa ranga"}</div>
     <div class="kv" style="margin-top:8px"><span>Cel tygodnia</span><b>${res.weekDone}/${res.target} treningów</b></div>
     <div class="kv"><span>XP w tym tygodniu</span><b>${res.xpWeek >= 0 ? "+" : ""}${res.xpWeek}</b></div></div>
-  ${ready.readyHtml(ready.metrics(await sync.list("daily_metrics"), ws))}
+  ${ready.readyHtml(ready.metrics(await sync.list("daily_metrics"), ws), (((await db.getMeta("icu")) || {}).lastRes || {}).hrv)}
   ${ready.recHtml(await ready.todayRec(), true)}
   ${await friends.startHtml()}
   ${await trener.chatHtml()}
