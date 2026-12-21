@@ -122,3 +122,5 @@ label.chk{display:flex;gap:10px;align-items:flex-start;margin:12px 0 4px;font-si
 details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between}details.fold>summary::-webkit-details-marker{display:none}details.fold>summary h2{margin:0}details.fold>summary:after{content:"▾";color:var(--mut)}details.fold[open]>summary:after{content:"▴"}details.fold[open]>summary{margin-bottom:12px}
 .chat[hidden]{display:none}
 #chtg{width:auto;padding:4px 0}
+.aiq-t{width:100%;box-sizing:border-box;background:#1D2025;color:inherit;border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;resize:vertical;min-height:52px}
+.aiq-prev{background:#1D2025;border-radius:12px;padding:10px 12px;margin-bottom:8px}.aiq-l{font-size:14px;margin-top:4px}
