@@ -19,10 +19,20 @@ function route(rt) { const la = rt.map((p) => p[0]), ln = rt.map((p) => p[1]), a
 export function html(w, zones) {
   const d = w.details && w.details.det; if (!d) return "";
   const run = w.sport === "run" || w.sport === "treadmill" || w.sport === "walk"; let h = "";
+  const bike = /bike|ride|cycl/i.test(w.sport || "") && !run, kmh = (x) => ((d.unit / x[0]) * 3.6);
+  if (w.distance_km && w.duration_min && (run || bike)) { const t = w.duration_min * 60, big = run ? pace((t / w.distance_km)) + "<small> /km</small>" : ((w.distance_km / t) * 3600).toFixed(1).replace(".", ",") + "<small> km/h</small>";
+    h += `<div class="gbig">${String(w.distance_km).replace(".", ",")}<small> km</small> · ${big}</div>`; }
   if (d.rt && d.rt.length > 2) h += `<div class="dh">Trasa</div>${route(d.rt)}`;
-  if (d.sp && d.sp.length) { const v = d.sp.filter((x) => x[3] === d.unit).map((x) => x[0]), lo = Math.min(...v), hi = Math.max(...v);
-    h += `<div class="dh">Podziały co ${d.unit / 1000} km</div>` + d.sp.map((x, i) => { const full = x[3] === d.unit, per = full ? x[0] : (x[0] * d.unit) / x[3], frac = hi > lo ? 0.35 + 0.65 * (1 - (per - lo) / (hi - lo)) : 1;
-      return `<div class="dx"><b>${i + 1}${full ? "" : " (" + x[3] + " m)"}</b><span style="display:flex;gap:8px;align-items:center;justify-content:flex-end"><i style="display:inline-block;height:8px;width:${Math.round(frac * 90)}px;background:var(--acc,#4da3ff);border-radius:4px"></i>${run ? pace(per) + "/km" : dur(x[0])}${x[1] ? " · " + x[1] + " bpm" : ""}${x[2] ? " · +" + x[2] + " m" : ""}</span></div>`; }).join(""); }
+  if (d.sp && d.sp.length) { const full = d.sp.map((x, i) => [x, i]).filter(([x]) => x[3] === d.unit), val = (x) => (run ? (x[0] * d.unit) / x[3] : bike ? kmh(x) : x[0]), v = full.map(([x]) => val(x)); let h2 = "";
+    if (v.length) { const avg = v.reduce((a, b) => a + b, 0) / v.length, fast = run || !bike ? Math.min(...v) : Math.max(...v), lo = Math.min(...v), hi = Math.max(...v), rng = Math.max(1e-9, hi - lo);
+      const better = (x) => (run || !bike ? x < avg : x > avg);
+      h2 = `<div class="dh">Podziały co ${d.unit / 1000} km</div>` + d.sp.map((x, i) => { const isFull = x[3] === d.unit, per = val(x), good = run || !bike ? (hi > lo ? 1 - (per - lo) / rng : 1) : (hi > lo ? (per - lo) / rng : 1), wd = Math.round((0.3 + 0.7 * good) * 120);
+        const col = !isFull ? "#6b7280" : per === fast ? "#ff9f43" : better(per) ? "#3ecf8e" : "#4da3ff";
+        return `<div class="gsp"><b>${i + 1}${isFull ? "" : "*"}</b><i style="width:${wd}px;background:${col}"></i><span>${run ? pace(per) + "/km" : bike ? per.toFixed(1).replace(".", ",") + " km/h" : dur(x[0])}${x[1] ? " · " + x[1] + " bpm" : ""}${x[2] ? " · +" + x[2] + " m" : ""}</span></div>`; }).join("");
+      const fi = full.find(([x]) => (run || !bike ? val(x) : val(x)) === fast), hrs = full.map(([x]) => x[1]).filter(Boolean);
+      const pill = [`Najszybszy odcinek: ${fi[1] + 1} (${run ? pace(fast) + "/km" : bike ? fast.toFixed(1).replace(".", ",") + " km/h" : dur(fast)})`, hrs.length > 1 ? `Tętno ${hrs[0]} → ${hrs[hrs.length - 1]} bpm` : ""].filter(Boolean).join(". ") + ".";
+      h2 += `<div class="gpill">${pill}</div>`; }
+    h += h2; }
   if (d.pf) { const p = d.pf; if (p.pace && p.pace.some(Boolean) && run) h += `<div class="dh">Tempo wzdłuż trasy (wyżej = szybciej)</div><svg viewBox="0 0 300 50" style="width:100%"><polyline points="${polyline(p.pace, 300, 50, true)}" fill="none" stroke="#4da3ff" stroke-width="2"/></svg>`;
     if (p.hr && p.hr.some(Boolean)) h += `<div class="dh">Tętno wzdłuż trasy</div><svg viewBox="0 0 300 50" style="width:100%"><polyline points="${polyline(p.hr, 300, 50)}" fill="none" stroke="#ff6b6b" stroke-width="2"/></svg>`;
     if (p.alt && p.alt.some((x) => x != null) && d.gain != null) h += `<div class="dh">Wysokość (suma podbiegów ${d.gain} m)</div><svg viewBox="0 0 300 50" style="width:100%"><polyline points="${polyline(p.alt, 300, 50)}" fill="none" stroke="#9aa5b1" stroke-width="2"/></svg>`; }
@@ -41,7 +51,7 @@ export async function fetchDetail(w) {
   const cur = (await db.get("workouts", w.id)) || w; await sync.localSave("workouts", { ...cur, details: { ...(cur.details || {}), det } }); w.details = { ...(w.details || {}), det }; return true;
 }
 export async function backfill(progress, max = 20) {
-  const ws = (await sync.list("workouts")).filter((w) => canFetch(w) && !(w.details && w.details.det && w.details.det.v >= 3)).sort((a, b) => (b.workout_date > a.workout_date ? 1 : -1)).slice(0, max); let ok = 0, fail = 0;
+  const ws = (await sync.list("workouts")).filter((w) => canFetch(w) && !(w.details && w.details.det && w.details.det.v >= 4)).sort((a, b) => (b.workout_date > a.workout_date ? 1 : -1)).slice(0, max); let ok = 0, fail = 0;
   for (let i = 0; i < ws.length; i++) { progress && progress(`Szczegóły ${i + 1}/${ws.length}…`); try { await fetchDetail(ws[i]); ok++; } catch (e) { fail++; if (/Najpierw|Brak internetu/.test(e.message)) throw e; } }
   return { ok, fail, total: ws.length };
 }

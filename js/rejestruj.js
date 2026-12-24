@@ -10,6 +10,7 @@ import * as coach from "./coach.js";
 import * as aiq from "./aiquick.js";
 import * as week from "./week.js";
 import * as xp from "./xp.js";
+import * as gymcard from "./gymcard.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -376,10 +377,20 @@ function openFinish() {
       for (const e of A.ex) { const ds = e.sets.filter((s) => s.done); if (!ds.length) continue;
         let n = 0; for (const s of ds) await sync.localSave("workout_sets", { workout_id: id, exercise: e.name, ex_order: order, set_no: ++n, weight_kg: s.w, reps: s.r });
         order++; }
+      const wNew = { id, workout_date: day, sport: "gym", duration_min: +(((ended - A.startedAt) / 60000)).toFixed(1) };
       cancelBeeps(); lockStop(); A = null; await db.setMeta("active", null); prev = null; sh.remove(); tick();
       const v = document.getElementById("view"); if (v) await render(v);
+      try { await showSummary(wNew); } catch (e) {}
       const t = document.createElement("div"); t.className = "toast"; t.textContent = "Trening zapisany"; document.body.appendChild(t); setTimeout(() => t.remove(), 2600);
     }
   });
+}
+async function showSummary(w) {
+  const allS = await sync.list("workout_sets"), allW = await sync.list("workouts");
+  const c = gymcard.compute(w, allS.filter((x) => x.workout_id === w.id), allW, allS); if (!c.nSets) return;
+  const q = await gymcard.quoteFor(c.ton);
+  const sh = document.createElement("div"); sh.className = "sheet";
+  sh.innerHTML = `<div class="sin"><div style="padding:16px 16px 30px"><b style="font-size:18px">Trening zapisany ✓</b>${gymcard.html(c, q, "Siłownia · " + w.workout_date)}<button class="btn" id="gd">Gotowe</button></div></div>`;
+  document.body.appendChild(sh); sh.querySelector("#gd").onclick = () => sh.remove();
 }
 export const active = () => A;

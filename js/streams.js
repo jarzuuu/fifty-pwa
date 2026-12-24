@@ -17,7 +17,7 @@ export function compactStreams(streams, sport) {
   { let acc = t[0] ?? 0; const tm = [acc]; for (let i = 1; i < n; i++) { const dt = (t[i] ?? i) - (t[i - 1] ?? i - 1), dd = (d[i] ?? 0) - (d[i - 1] ?? 0); acc += dt > 10 && dd / dt < 1 ? 0 : Math.max(0, dt); tm.push(acc); } for (let i = 0; i < n; i++) t[i] = tm[i]; }
   const jc = [0]; for (let i = 1; i < n; i++) { const dt = t[i] - t[i - 1]; jc.push(jc[i - 1] + ((d[i] - d[i - 1]) > 12 && (dt <= 0 || (d[i] - d[i - 1]) / dt > 9) ? 1 : 0)); } // skoki GPS
   const total = d[d.length - 1]; if (!(total > 200)) return null;
-  const out = { v: 3, dist: Math.round(total) };
+  const out = { v: 4, dist: Math.round(total) };
   // ---- podzialy
   const unit = S1.has(sport) ? 1000 : sport === "bike" ? 5000 : null;
   if (unit) {
@@ -45,9 +45,14 @@ export function compactStreams(streams, sport) {
   // ---- rozklad tetna (koszyki po 5 bpm, sekundy)
   if (H) { const hh = {}; for (let i = 1; i < n; i++) { const h = num(hr[i]); if (!(h > 40)) continue; const dt = Math.min(10, Math.max(0, (t[i] ?? i) - (t[i - 1] ?? i - 1))), k = Math.floor(h / 5) * 5; hh[k] = (hh[k] || 0) + dt; } for (const k of Object.keys(hh)) hh[k] = Math.round(hh[k]); if (Object.keys(hh).length) out.hh = hh; }
   // ---- najlepsze odcinki (tylko bieg): najkrotszy czas na dystansie, okno przesuwne
+  // dystans z GPS (niezalezny od strumienia "distance") - do wyrzucania okien z bledami dystansu/skokami
+  let gps = null;
+  if (L) { const ll = Array.isArray(L.data[0]) ? L.data : L.data.map((la, i) => [la, L.data2 && L.data2[i]]); const g = [0]; let okn = 0, pv = null;
+    for (let i = 1; i < n; i++) { const p = ll[i]; let add = 0; if (p && num(p[0]) != null && num(p[1]) != null && (p[0] !== 0 || p[1] !== 0)) { okn++; if (pv) { const R = 6371000, r = Math.PI / 180, dl = (p[0] - pv[0]) * r, dn = (p[1] - pv[1]) * r, a = Math.sin(dl / 2) ** 2 + Math.cos(pv[0] * r) * Math.cos(p[0] * r) * Math.sin(dn / 2) ** 2; add = 2 * R * Math.asin(Math.sqrt(a)); } pv = p; } g.push(g[i - 1] + add); }
+    if (okn > n * 0.8) gps = g; }
   if (sport === "run" || sport === "treadmill") { const be = {};
     for (const D0 of TARGETS) { if (D0 > total) break; let best = Infinity, i = 0;
-      for (let j = 1; j < d.length; j++) { while (i + 1 < j && d[j] - d[i + 1] >= D0) i++; const span = d[j] - d[i]; if (span >= D0 && jc[j] === jc[i] && (t[j] - t[i]) > 0 && span / (t[j] - t[i]) < 8.5) { const tt = ((t[j] - t[i]) * D0) / span; if (tt > 0 && tt < best) best = tt; } }
+      for (let j = 1; j < d.length; j++) { while (i + 1 < j && d[j] - d[i + 1] >= D0) i++; const span = d[j] - d[i]; if (span >= D0 && jc[j] === jc[i] && (t[j] - t[i]) > 0 && span / (t[j] - t[i]) < 7.5 && (!gps || Math.abs((gps[j] - gps[i]) / span - 1) < 0.05)) { const tt = ((t[j] - t[i]) * D0) / span; if (tt > 0 && tt < best) best = tt; } }
       if (isFinite(best)) be[D0] = Math.round(best); }
     if (Object.keys(be).length) out.be = be; }
   // najwyzsze srednie tetno z 20 min ciaglego biegu (czas w ruchu) - do szacowania LTHR

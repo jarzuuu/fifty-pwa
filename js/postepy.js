@@ -7,6 +7,7 @@ import * as cardio from "./cardio.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nf = (n, d = 0) => Number(n).toLocaleString("pl-PL", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+const fd = (s) => (s < 60 ? s.toFixed(2).replace(".", ",") + " s" : cardio.fmtDur(s));
 const plD = (iso) => { const [y, m, d] = String(iso).split("-"); return `${d}.${m}.${y}`; };
 const shortD = (iso) => { const [, m, d] = String(iso).split("-"); return `${d}.${m}`; };
 
@@ -267,15 +268,15 @@ function viewZaw(D) {
   const race = D.w.filter((x) => x.category === "zawody" && x.duration_min > 0).sort((a, b) => (a.workout_date < b.workout_date ? -1 : 1));
   if (!race.length) return `<div class="card soon">Tu pojawi się porównanie Twoich startów. Przy zapisie treningu cardio wybierz charakter <b>Zawody</b>, wpisz nazwę i format (np. 5 km albo 1/8 IM). Starty o tym samym formacie zostaną ustawione obok siebie.</div>`;
   const groups = new Map(); for (const x of race) { const k = x.sport + "|" + (x.race_dist || "inny"); (groups.get(k) || groups.set(k, []).get(k)).push(x); }
-  const sec = (x) => x.duration_min * 60, STG = [["swim", "Pływanie"], ["t1", "T1"], ["bike", "Rower"], ["t2", "T2"], ["run", "Bieg"]];
+  const sec = (x) => (x.details && x.details.sec) || Math.round(x.duration_min * 6000) / 100, STG = [["swim", "Pływanie"], ["t1", "T1"], ["bike", "Rower"], ["t2", "T2"], ["run", "Bieg"]];
   let h = `<div class="muted" style="margin:0 2px 12px">Starty: <b style="color:var(--text)">${race.length}</b> · formatów: <b style="color:var(--text)">${groups.size}</b></div>`;
   for (const [k, arr] of [...groups.entries()].sort((a, b) => b[1].length - a[1].length)) {
-    const [sp, dist] = k.split("|"), best = Math.min(...arr.map(sec));
-    h += `<div class="card"><h2>${esc(cardio.sportName(sp))} · ${esc(dist === "inny" ? "format niepodany" : dist)}</h2>`;
-    h += arr.length > 1 ? lineChart([{ pts: arr.map((x) => ({ t: tMs(x.workout_date), y: sec(x), tip: `${plD(x.workout_date)} · ${x.race_name || "start"}: ${cardio.fmtDur(sec(x))}` })), area: true }], { fmtY: (v) => cardio.fmtDur(v), better: "low" }) : `<div class="muted" style="padding:2px 0 10px">To jedyny start w tym formacie. Kolejny pojawi się na wykresie.</div>`;
+    const [sp, dist] = k.split("|"), nm = sp === "other" ? ((arr[0].details && arr[0].details.name) || "Inny") : null, best = Math.min(...arr.map(sec));
+    h += `<div class="card"><h2>${esc(nm || cardio.sportName(sp))} · ${esc(dist === "inny" ? "format niepodany" : dist)}</h2>`;
+    h += arr.length > 1 ? lineChart([{ pts: arr.map((x) => ({ t: tMs(x.workout_date), y: sec(x), tip: `${plD(x.workout_date)} · ${x.race_name || "start"}: ${fd(sec(x))}` })), area: true }], { fmtY: (v) => fd(v), better: "low" }) : `<div class="muted" style="padding:2px 0 10px">To jedyny start w tym formacie. Kolejny pojawi się na wykresie.</div>`;
     h += `<div>`;
     arr.slice().reverse().forEach((x) => { const i = arr.indexOf(x), prev = i > 0 ? arr[i - 1] : null, dlt = prev ? sec(x) - sec(prev) : null;
-      h += `<div class="zr"><div><b>${esc(x.race_name || "Start")}</b><br><small class="muted">${plD(x.workout_date)}${paceTxt(x) ? " · " + esc(paceTxt(x)) : ""}</small></div><div style="text-align:right"><b>${cardio.fmtDur(sec(x))}</b>${sec(x) === best && arr.length > 1 ? ' <span class="pb">PB</span>' : ""}<br>${dlt == null ? "" : `<small style="color:${dlt <= 0 ? "#3CB878" : "#E36A6A"}">${dlt <= 0 ? "−" : "+"}${cardio.fmtDur(Math.abs(dlt))}</small>`}</div></div>`; });
+      h += `<div class="zr"><div><b>${esc(x.race_name || "Start")}</b><br><small class="muted">${plD(x.workout_date)}${paceTxt(x) ? " · " + esc(paceTxt(x)) : ""}</small></div><div style="text-align:right"><b>${fd(sec(x))}</b>${sec(x) === best && arr.length > 1 ? ' <span class="pb">PB</span>' : ""}<br>${dlt == null ? "" : `<small style="color:${dlt <= 0 ? "#3CB878" : "#E36A6A"}">${dlt <= 0 ? "−" : "+"}${cardio.fmtDur(Math.abs(dlt))}</small>`}</div></div>`; });
     h += `</div>`;
     if (sp === "tri") {
       const split = arr.map((x) => ({ x, st: Object.fromEntries(D.iv.filter((v) => v.workout_id === x.id).map((v) => [v.kind, v.duration_s])) }));
