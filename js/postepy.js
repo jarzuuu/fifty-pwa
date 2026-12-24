@@ -270,18 +270,25 @@ function viewZaw(D) {
   const groups = new Map(); for (const x of race) { const k = x.sport + "|" + (x.race_dist || "inny"); (groups.get(k) || groups.set(k, []).get(k)).push(x); }
   const sec = (x) => (x.details && x.details.sec) || Math.round(x.duration_min * 6000) / 100, STG = [["swim", "Pływanie"], ["t1", "T1"], ["bike", "Rower"], ["t2", "T2"], ["run", "Bieg"]];
   let h = `<div class="muted" style="margin:0 2px 12px">Starty: <b style="color:var(--text)">${race.length}</b> · formatów: <b style="color:var(--text)">${groups.size}</b></div>`;
-  for (const [k, arr] of [...groups.entries()].sort((a, b) => b[1].length - a[1].length)) {
-    const [sp, dist] = k.split("|"), nm = sp === "other" ? ((arr[0].details && arr[0].details.name) || "Inny") : null, best = Math.min(...arr.map(sec));
-    h += `<div class="card"><h2>${esc(nm || cardio.sportName(sp))} · ${esc(dist === "inny" ? "format niepodany" : dist)}</h2>`;
-    h += arr.length > 1 ? lineChart([{ pts: arr.map((x) => ({ t: tMs(x.workout_date), y: sec(x), tip: `${plD(x.workout_date)} · ${x.race_name || "start"}: ${fd(sec(x))}` })), area: true }], { fmtY: (v) => fd(v), better: "low" }) : `<div class="muted" style="padding:2px 0 10px">To jedyny start w tym formacie. Kolejny pojawi się na wykresie.</div>`;
-    h += `<div>`;
-    arr.slice().reverse().forEach((x) => { const i = arr.indexOf(x), prev = i > 0 ? arr[i - 1] : null, dlt = prev ? sec(x) - sec(prev) : null;
-      h += `<div class="zr"><div><b>${esc(x.race_name || "Start")}</b><br><small class="muted">${plD(x.workout_date)}${paceTxt(x) ? " · " + esc(paceTxt(x)) : ""}</small></div><div style="text-align:right"><b>${fd(sec(x))}</b>${sec(x) === best && arr.length > 1 ? ' <span class="pb">PB</span>' : ""}<br>${dlt == null ? "" : `<small style="color:${dlt <= 0 ? "#3CB878" : "#E36A6A"}">${dlt <= 0 ? "−" : "+"}${cardio.fmtDur(Math.abs(dlt))}</small>`}</div></div>`; });
-    h += `</div>`;
-    if (sp === "tri") {
-      const split = arr.map((x) => ({ x, st: Object.fromEntries(D.iv.filter((v) => v.workout_id === x.id).map((v) => [v.kind, v.duration_s])) }));
-      const mins = Object.fromEntries(STG.map(([c]) => [c, Math.min(...split.map((o) => o.st[c]).filter((v) => v > 0))]));
-      h += `<h3 style="margin:14px 0 6px">Etapy</h3><div class="tw"><table class="tt"><tr><th></th>${STG.map(([, n]) => `<th>${n}</th>`).join("")}</tr>${split.map((o) => `<tr><td>${shortD(o.x.workout_date)}</td>${STG.map(([c]) => { const v = o.st[c]; return `<td class="${v > 0 && v === mins[c] && split.length > 1 ? "bst" : ""}">${v > 0 ? cardio.fmtDur(v) : "–"}</td>`; }).join("")}</tr>`).join("")}</table></div><div class="muted" style="font-size:12px;margin-top:6px">Zielone = najlepszy czas etapu spośród Twoich startów.</div>`;
+  const dd = (d) => { const a = Math.abs(d); return (d <= 0 ? "−" : "+") + (a < 60 ? a.toFixed(2).replace(".", ",") + " s" : cardio.fmtDur(Math.round(a))); };
+  const row = (x, arr, best, withDelta) => { const i = arr.indexOf(x), prev = withDelta && i > 0 ? arr[i - 1] : null, dlt = prev ? sec(x) - sec(prev) : null;
+    return `<div class="zr"><div><b>${esc(x.race_name || "Start")}</b><br><small class="muted">${plD(x.workout_date)}${paceTxt(x) ? " · " + esc(paceTxt(x)) : ""}</small></div><div style="text-align:right"><b>${fd(sec(x))}</b>${sec(x) === best && arr.length > 1 ? ' <span class="pb">PB</span>' : ""}<br>${dlt == null ? "" : `<small style="color:${dlt <= 0 ? "#3CB878" : "#E36A6A"}">${dd(dlt)}</small>`}</div></div>`; };
+  // najpierw dyscypliny z ostatnim startem (najnowsze u góry), reszta jako historia niżej
+  const last = (arr) => arr[arr.length - 1].workout_date;
+  for (const [k, arr] of [...groups.entries()].sort((a, b) => (last(a[1]) < last(b[1]) ? 1 : last(a[1]) > last(b[1]) ? -1 : b[1].length - a[1].length))) {
+    const [sp, dist] = k.split("|"), nm = sp === "other" ? ((arr[0].details && arr[0].details.name) || "Inny") : null, best = Math.min(...arr.map(sec)), bx = arr.find((x) => sec(x) === best);
+    h += `<div class="card"><h2>${esc(nm || cardio.sportName(sp))} · ${esc(dist === "inny" ? "format niepodany" : dist)} <small class="muted" style="font-weight:400">· ${arr.length} ${arr.length === 1 ? "start" : "startów"}</small></h2>`;
+    h += `<div class="muted" style="font-size:12px">${arr.length > 1 ? "Najlepszy wynik" : "Jedyny start"}</div>${row(bx, arr, best, false)}`;
+    if (arr.length > 1 || sp === "tri") {
+      h += `<details class="zg"><summary style="cursor:pointer;color:var(--blue,#4da3ff);padding:8px 0">Wykres i wszystkie starty (${arr.length})</summary>`;
+      if (arr.length > 1) h += lineChart([{ pts: arr.map((x) => ({ t: tMs(x.workout_date), y: sec(x), tip: `${plD(x.workout_date)} · ${x.race_name || "start"}: ${fd(sec(x))}` })), area: true }], { fmtY: (v) => fd(v), better: "low" });
+      h += `<div>${arr.slice().reverse().map((x) => row(x, arr, best, true)).join("")}</div>`;
+      if (sp === "tri") {
+        const split = arr.map((x) => ({ x, st: Object.fromEntries(D.iv.filter((v) => v.workout_id === x.id).map((v) => [v.kind, v.duration_s])) }));
+        const mins = Object.fromEntries(STG.map(([c]) => [c, Math.min(...split.map((o) => o.st[c]).filter((v) => v > 0))]));
+        h += `<h3 style="margin:14px 0 6px">Etapy</h3><div class="tw"><table class="tt"><tr><th></th>${STG.map(([, n]) => `<th>${n}</th>`).join("")}</tr>${split.map((o) => `<tr><td>${shortD(o.x.workout_date)}</td>${STG.map(([c]) => { const v = o.st[c]; return `<td class="${v > 0 && v === mins[c] && split.length > 1 ? "bst" : ""}">${v > 0 ? cardio.fmtDur(v) : "–"}</td>`; }).join("")}</tr>`).join("")}</table></div><div class="muted" style="font-size:12px;margin-top:6px">Zielone = najlepszy czas etapu spośród Twoich startów.</div>`;
+      }
+      h += `</details>`;
     }
     h += `</div>`;
   }
