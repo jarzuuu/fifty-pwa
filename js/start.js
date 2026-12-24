@@ -11,6 +11,7 @@ import * as detail from "./detail.js";
 import * as badges from "./badges.js";
 import * as other from "./other.js";
 import * as friends from "./friends.js";
+import * as gymcard from "./gymcard.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2))).replace(".", ",");
@@ -70,15 +71,18 @@ async function drawList(view, ws, ss) {
     if (w.sport === "gym") { const l = setsBy.get(w.id) || []; return `Siłownia · ${new Set(l.map((x) => x.exercise)).size} ćw. · ${l.length} serii${w.duration_min ? " · " + Math.round(w.duration_min) + " min" : ""}`; }
     const parts = [(other.nameOf(w) || cardio.sportName(w.sport)) + (w.sub_type === "interwaly" ? " (interwały)" : "") + (w.category === "zawody" ? " 🏁 " + (w.race_name || "zawody") : w.category === "rekreacja" ? " · rekreacja" : "")];
     if (w.distance_km) parts.push(fmtN(Number(w.distance_km)) + " km");
-    if (w.duration_min) parts.push(cardio.fmtDur(w.duration_min * 60));
+    if (w.duration_min) parts.push(w.duration_min < 1 && w.details && w.details.sec ? String(w.details.sec.toFixed(2)).replace(".", ",") + " s" : cardio.fmtDur(w.duration_min * 60));
     const mt = other.metricText(w); if (mt) parts.push(mt);
     return parts.join(" · ");
   };
+  const allSets = [...setsBy.values()].flat();
   const body = (w) => {
     let h = "";
     if (w.sport === "gym") {
-      const by = new Map(); for (const s of (setsBy.get(w.id) || []).slice().sort((a, b) => a.ex_order - b.ex_order || a.set_no - b.set_no)) { if (!by.has(s.exercise)) by.set(s.exercise, []); by.get(s.exercise).push(s); }
-      for (const [ex, l] of by) h += `<div class="dx"><b>${esc(ex)}</b><span>${l.map((s) => `${fmtN(Number(s.weight_kg) || 0)}×${s.reps}`).join(" · ")}</span></div>`;
+      const l = setsBy.get(w.id) || [];
+      h += gymcard.html(gymcard.compute(w, l, ws, allSets), null, "Siłownia");
+      const by = new Map(); for (const s of l.slice().sort((a, b) => a.ex_order - b.ex_order || a.set_no - b.set_no)) { if (!by.has(s.exercise)) by.set(s.exercise, []); by.get(s.exercise).push(s); }
+      for (const [ex, l2] of by) h += `<div class="dx"><b>${esc(ex)}</b><span>${l2.map((s) => `${fmtN(Number(s.weight_kg) || 0)}×${s.reps}`).join(" · ")}</span></div>`;
     } else {
       const p = cardio.paceText(w.sport, w.distance_km * 1000, w.duration_min * 60); if (p) h += `<div class="dx"><b>Tempo średnie</b><span>${esc(p)}</span></div>`;
       for (const i of (intBy.get(w.id) || []).slice().sort((a, b) => a.seq - b.seq)) {
@@ -92,7 +96,7 @@ async function drawList(view, ws, ss) {
     if (w.rpe) h += `<div class="dx"><b>RPE</b><span>${w.rpe}</span></div>`;
     if (w.calories) h += `<div class="dx"><b>Kalorie</b><span>${w.calories} kcal</span></div>`;
     if (w.notes) h += `<div class="dx"><b>Notatka</b><span>${esc(w.notes)}</span></div>`;
-    if (w.details && w.details.det && w.details.det.v >= 2) h += `<div class="det">${detail.html(w, zonesCache)}</div>`;
+    if (w.details && w.details.det && w.details.det.v >= 2) h += `<div class="det">${detail.html(w, zonesCache)}${w.details.det.v < 4 && detail.canFetch(w) ? `<button class="btn sec sm" data-det="${w.id}">Przelicz szczegóły (poprawione najlepsze odcinki)</button><div class="msg"></div>` : ""}</div>`;
     else if (detail.canFetch(w)) h += `<div class="det"><button class="btn sec sm" data-det="${w.id}">Pokaż szczegóły z Intervals</button><div class="msg"></div></div>`;
     return h + `<div class="row" style="gap:10px"><button class="btn sec sm" data-edit="${w.id}">Edytuj (data, charakter, serie)</button><button class="btn sec sm" data-del="${w.id}">Usuń trening</button></div>`;
   };
