@@ -11,6 +11,7 @@ import * as aiq from "./aiquick.js";
 import * as week from "./week.js";
 import * as xp from "./xp.js";
 import * as gymcard from "./gymcard.js";
+const isTimed = gymcard.isTimed;
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -46,6 +47,7 @@ async function buildPrev() {
 }
 function defaultSets(name) {
   const p = prev && prev.get(name);
+  if (isTimed(name)) return [0, 1, 2].map((i) => ({ w: 0, r: p && p.sets[i] && p.sets[i].r > 5 ? p.sets[i].r : p && p.sets.length && p.sets[p.sets.length - 1].r > 5 ? p.sets[p.sets.length - 1].r : 30, done: false }));
   if (p && p.sets.length) return p.sets.map((s) => ({ w: s.w, r: s.r, done: false }));
   return [0, 1, 2].map(() => ({ w: isBW(name) ? bodyKg : 0, r: 8, done: false }));
 }
@@ -198,8 +200,12 @@ async function drawStart() {
       <div class="muted" style="font-size:13px;margin-top:10px">Rekreacja, trening albo zawody. Wpis ciągły lub z interwałami (triathlon z T1 i T2). Data domyślnie dzisiejsza, można wpisać zaległy trening.</div></div>`;
 }
 
-function setRow(si, s, p) {
+function setRow(si, s, p, name) {
   const pv = p && p.sets[si];
+  if (isTimed(name)) return `<div class="set tset${s.done ? " done" : ""}" data-s="${si}"><div class="no">${si + 1}</div>
+    <div class="num tnum"><button data-a="rm" aria-label="mniej sekund">−</button><input class="r" inputmode="numeric" value="${s.r || ""}" placeholder="0 s"><button data-a="rp" aria-label="więcej sekund">＋</button></div>
+    <button class="chk${s.done ? " on" : ""}" data-a="chk" aria-label="Seria zrobiona">✓</button></div>
+    ${pv && pv.r > 5 ? `<div class="prev" data-a="fill">Poprzednio: ${pv.r} s</div>` : ""}`;
   return `<div class="set${s.done ? " done" : ""}" data-s="${si}"><div class="no">${si + 1}</div>
     <div class="num"><button data-a="wm" aria-label="mniej kg">−</button><input class="w" inputmode="decimal" value="${s.w ? fmtN(s.w) : ""}" placeholder="0"><button data-a="wp" aria-label="więcej kg">＋</button></div>
     <div class="num"><button data-a="rm" aria-label="mniej powt.">−</button><input class="r" inputmode="numeric" value="${s.r || ""}" placeholder="0"><button data-a="rp" aria-label="więcej powt.">＋</button></div>
@@ -212,8 +218,8 @@ function drawActive() {
       return `<section class="card ex" data-i="${i}"><div class="exh"><button class="exn" data-a="swap">${esc(e.name)} <small>▾</small></button>
         <button class="sq" data-a="up" ${i === 0 ? "disabled" : ""}>▲</button><button class="sq" data-a="dn" ${i === A.ex.length - 1 ? "disabled" : ""}>▼</button><button class="sq" data-a="rmex">✕</button></div>
         <div class="exm"><label>Przerwa (s)</label><div class="num rs"><button data-a="restm">−</button><input class="rest" inputmode="numeric" value="${e.rest}"><button data-a="restp">＋</button></div></div>
-        <div class="sh"><span>#</span><span>KG</span><span>POWT.</span><span>✓</span></div>
-        ${e.sets.map((s, si) => setRow(si, s, p)).join("")}
+        ${isTimed(e.name) ? `<div class="sh tsh"><span>#</span><span>CZAS (s)</span><span>✓</span></div>` : `<div class="sh"><span>#</span><span>KG</span><span>POWT.</span><span>✓</span></div>`}
+        ${e.sets.map((s, si) => setRow(si, s, p, e.name)).join("")}
         <div class="row" style="gap:10px"><button class="btn sec sm" data-a="addset">＋ Seria</button><button class="btn sec sm" data-a="delset">− Seria</button></div></section>`; }).join("")}
     <button class="btn sec" data-a="addex">＋ Dodaj ćwiczenie</button>
     <button class="btn sec" data-a="tplsave">⭐ Zapisz jako gotowy trening</button>
@@ -253,8 +259,8 @@ async function onClick(ev) {
   switch (a) {
     case "wm": return bump("w", -1, 2.5);
     case "wp": return bump("w", 1, 2.5);
-    case "rm": return bump("r", -1, 1);
-    case "rp": return bump("r", 1, 1);
+    case "rm": return bump("r", -1, isTimed(e.name) ? 5 : 1);
+    case "rp": return bump("r", 1, isTimed(e.name) ? 5 : 1);
     case "chk": s.done = !s.done; setEl.classList.toggle("done", s.done); b.classList.toggle("on", s.done); persist(); if (s.done) { audio(); lockEnsure(); startRest(e.rest); } return;
     case "fill": { const pv = prev.get(e.name).sets[+b.previousElementSibling.dataset.s]; if (pv) { s_fill(b.previousElementSibling, e, pv); } return; }
     case "addset": { const l = e.sets[e.sets.length - 1] || { w: 0, r: 8 }; e.sets.push({ w: l.w, r: l.r, done: false }); persist(); return drawActive(); }
@@ -299,7 +305,7 @@ async function tplMenu(id) {
 function toast(m) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2400); }
 function s_fill(setEl, e, pv) {
   const s = e.sets[+setEl.dataset.s]; s.w = pv.w; s.r = pv.r;
-  $(".w", setEl).value = pv.w ? fmtN(pv.w) : ""; $(".r", setEl).value = pv.r || ""; persist();
+  const wi = $(".w", setEl); if (wi) wi.value = pv.w ? fmtN(pv.w) : ""; $(".r", setEl).value = pv.r || ""; persist();
 }
 async function repeatLast() {
   const ws = (await sync.list("workouts")).filter((w) => w.sport === "gym").sort((a, b) => ((b.started_at || b.workout_date) > (a.started_at || a.workout_date) ? 1 : -1));

@@ -82,7 +82,7 @@ async function drawList(view, ws, ss) {
       const l = setsBy.get(w.id) || [];
       h += gymcard.html(gymcard.compute(w, l, ws, allSets), null, "Siłownia");
       const by = new Map(); for (const s of l.slice().sort((a, b) => a.ex_order - b.ex_order || a.set_no - b.set_no)) { if (!by.has(s.exercise)) by.set(s.exercise, []); by.get(s.exercise).push(s); }
-      for (const [ex, l2] of by) h += `<div class="dx"><b>${esc(ex)}</b><span>${l2.map((s) => `${fmtN(Number(s.weight_kg) || 0)}×${s.reps}`).join(" · ")}</span></div>`;
+      for (const [ex, l2] of by) h += `<div class="dx"><b>${esc(ex)}</b><span>${l2.map((s) => (gymcard.isTimed(ex) ? `${s.reps} s` : `${fmtN(Number(s.weight_kg) || 0)}×${s.reps}`)).join(" · ")}</span></div>`;
     } else {
       const p = cardio.paceText(w.sport, w.distance_km * 1000, w.duration_min * 60); if (p) h += `<div class="dx"><b>Tempo średnie</b><span>${esc(p)}</span></div>`;
       for (const i of (intBy.get(w.id) || []).slice().sort((a, b) => a.seq - b.seq)) {

@@ -3,6 +3,8 @@ import * as db from "./idb.js";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(1))).replace(".", ",");
 const fmtK = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+// ćwiczenia izometryczne (czas zamiast ciężaru i powtórzeń): reps = sekundy, kg = 0
+export const isTimed = (name) => /plank|deska|hang|zwis|wis\b|wall.?sit|hollow|l-?sit|izometr|statyk|wytrzym|przytrzym/i.test(String(name || ""));
 export const e1rm = (w, r) => (r <= 1 ? w : w * (1 + r / 30));
 
 // forma rzeczownika: [1, 2-4, 5+]
@@ -65,6 +67,6 @@ export function html(c, q, title) {
     <div class="gc-big">${fmtK(c.ton)} <small>kg</small></div><div class="gc-sub">łączny tonaż${c.vs != null ? ` · ${c.vs >= 0 ? "+" : "−"}${Math.abs(c.vs)}% względem średniej` : ""}</div>
     <div class="gc-chips"><span><b>${c.nEx}</b> ćw.</span><span><b>${c.nSets}</b> serii</span>${c.min ? `<span><b>${c.min}</b> min</span>` : ""}</div>
     ${c.newPr.map((p) => `<div class="gc-pr">Nowe 1RM: ${esc(p.name)} ${fmtN(Math.round(p.e1 * 2) / 2)} kg</div>`).join("")}
-    <div class="gc-l">${rows.map((e) => `<div><b>${esc(e.name)}</b><span>${e.best ? fmtN(e.best.w) + " × " + e.best.r : "—"}</span></div>`).join("")}${more > 0 ? `<div><b style="color:var(--mut)">+${more} więcej</b><span></span></div>` : ""}</div>
+    <div class="gc-l">${rows.map((e) => `<div><b>${esc(e.name)}</b><span>${e.best ? (isTimed(e.name) ? e.best.r + " s" : fmtN(e.best.w) + " × " + e.best.r) : "—"}</span></div>`).join("")}${more > 0 ? `<div><b style="color:var(--mut)">+${more} więcej</b><span></span></div>` : ""}</div>
     ${q ? `<div class="gc-q">${esc(q.text)}</div>` : ""}</div>`;
 }

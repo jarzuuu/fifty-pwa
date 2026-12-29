@@ -132,3 +132,4 @@ details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:cen
 .gc-q{font-size:14px;font-style:italic;color:var(--mut);margin-top:10px;line-height:1.4}
 .gsp{display:flex;gap:10px;align-items:center;font-size:13px;padding:3px 0}.gsp>b{width:34px;color:var(--mut);font-weight:600}.gsp>i{display:block;height:10px;border-radius:5px;flex:none}.gsp>span{color:var(--mut);white-space:nowrap}
 .gbig{font-size:34px;font-weight:800}.gbig small{font-size:16px;color:var(--mut)}.gpill{background:rgba(77,163,255,.14);border-radius:10px;padding:8px 12px;font-size:14px;margin:8px 0}
+.tset,.tsh{grid-template-columns:26px 1fr 58px}
